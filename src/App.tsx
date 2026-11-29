@@ -288,11 +288,12 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
         videoEl: videoRef.current,
         background,
         signal: controller.signal,
-        onProgress: (progress, statusText) => {
+        onProgress: (progress, statusText, formatLabel) => {
           setExportState((prev) => ({
             ...prev,
             progress,
             statusText,
+            formatLabel: formatLabel ?? prev.formatLabel,
           }));
         },
       });
