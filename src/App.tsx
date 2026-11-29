@@ -5,7 +5,7 @@ import { Sidebar } from './components/Sidebar';
 import { CanvasStage } from './components/CanvasStage';
 import { Inspector } from './components/Inspector';
 import { ExportModal } from './components/ExportModal';
-import { ExportProgressState } from './types';
+import { ExportProgressState, LayerWidth } from './types';
 import {
   exportStageAsPng,
   exportStageAsVideo,
@@ -36,6 +36,13 @@ export default function App() {
   const exportAbortRef = useRef<AbortController | null>(null);
 
   const [effectiveScale, setEffectiveScale] = useState(0.38);
+  const [selectedWidth, setSelectedWidth] = useState<LayerWidth | null>(null);
+  const reportSelectedWidth = useCallback((next: LayerWidth | null) => {
+    setSelectedWidth((previous) => previous?.id === next?.id && previous?.width === next?.width
+      && previous?.minWidth === next?.minWidth
+      ? previous
+      : next);
+  }, []);
   const [exportState, setExportState] = useState<ExportProgressState>(
     INITIAL_EXPORT_STATE
   );
@@ -248,6 +255,9 @@ export default function App() {
           customTemplates={store.customTemplates}
           onSaveTemplate={store.saveCurrentAsTemplate}
           onDeleteTemplate={store.deleteCustomTemplate}
+          favorites={store.favorites}
+          onInsertFavorite={store.insertFavorite}
+          onRemoveFavorite={store.removeFavorite}
         />
 
         <CanvasStage
@@ -260,6 +270,7 @@ export default function App() {
           artboardRef={artboardRef}
           videoRef={videoRef}
           onEffectiveScaleChange={setEffectiveScale}
+          onSelectedWidthChange={reportSelectedWidth}
           onSelectLayer={store.setSelectedLayerId}
           onStartEditing={store.setEditingLayerId}
           onUpdateLayer={store.updateLayer}
@@ -269,6 +280,8 @@ export default function App() {
         <Inspector
           doc={store.doc}
           selectedLayer={store.selectedLayer}
+          selectedWidth={selectedWidth?.id === store.selectedLayerId ? selectedWidth : undefined}
+          onSaveFavorite={store.saveFavorite}
           onSelectLayer={store.setSelectedLayerId}
           onUpdateBackground={store.updateBackground}
           onUpdateLayer={store.updateLayer}

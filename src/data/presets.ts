@@ -202,7 +202,8 @@ export function createTextLayer(preset: TextStylePreset = 'clean', offsetIndex =
     width: d.width ?? 760,
     textAlign: d.textAlign ?? 'center',
     color: d.color ?? '#FFFFFF',
-    backgroundColor: d.backgroundColor ?? '#F4F4F5',
+    backgroundColor: preset === 'neon' ? '#18181B' : d.backgroundColor ?? '#F4F4F5',
+    glowColor: preset === 'neon' ? d.backgroundColor : undefined,
     stylePreset: preset,
     lineHeight: d.lineHeight ?? 1.2,
   };

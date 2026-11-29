@@ -1,6 +1,7 @@
 import React from 'react';
 import { AtSign, MapPin } from 'lucide-react';
 import { MentionWidgetData, WidgetTheme } from '../../types';
+import { InlineText } from '../InlineText';
 
 interface MentionWidgetProps {
   data: MentionWidgetData;
@@ -45,16 +46,11 @@ export const MentionWidget: React.FC<MentionWidgetProps> = ({
     },
   };
 
-  const displayLabel =
-    data.kind === 'mention'
-      ? data.label.startsWith('@')
-        ? data.label
-        : `@${data.label}`
-      : data.label;
+  const displayLabel = data.kind === 'mention' ? data.label.replace(/^@/, '') : data.label;
 
   return (
     <div
-      className="inline-flex items-center gap-[16px] rounded-[24px] px-[34px] py-[20px] whitespace-nowrap select-none"
+      className="flex items-center gap-[16px] rounded-[24px] px-[34px] py-[20px] select-none"
       style={styles[theme]}
     >
       {data.kind === 'location' ? (
@@ -63,37 +59,22 @@ export const MentionWidget: React.FC<MentionWidgetProps> = ({
         <AtSign size={32} strokeWidth={2.4} className="shrink-0 opacity-85" />
       )}
 
-      {isEditing ? (
-        <input
-          autoFocus
-          type="text"
-          value={data.label}
-          onPointerDown={(e) => e.stopPropagation()}
-          onChange={(e) => onChange({ label: e.target.value })}
-          onBlur={onFinishEdit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === 'Escape') onFinishEdit();
-          }}
-          className="min-w-[200px] bg-transparent outline-none border-b-2 border-current"
-          style={{
-            fontFamily: '"Montserrat", sans-serif',
-            fontSize: '34px',
-            fontWeight: 700,
-            letterSpacing: '0.04em',
-          }}
-        />
-      ) : (
-        <span
-          style={{
-            fontFamily: '"Montserrat", sans-serif',
-            fontSize: '34px',
-            fontWeight: 700,
-            letterSpacing: data.kind === 'location' ? '0.06em' : '0.01em',
-          }}
-        >
-          {data.kind === 'mention' ? displayLabel.replace(/^@/, '') : displayLabel || 'Localização'}
-        </span>
-      )}
+      <InlineText
+        text={data.label}
+        displayText={displayLabel}
+        fallback={data.kind === 'location' ? 'Localização' : undefined}
+        isEditing={isEditing}
+        onChange={(label) => onChange({ label })}
+        onFinishEdit={onFinishEdit}
+        singleLine
+        style={{
+          flexGrow: 1,
+          fontFamily: '"Montserrat", sans-serif',
+          fontSize: '34px',
+          fontWeight: 700,
+          letterSpacing: data.kind === 'location' ? '0.06em' : '0.01em',
+        }}
+      />
     </div>
   );
 };

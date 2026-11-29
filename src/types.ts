@@ -1,7 +1,7 @@
 export const CANVAS_WIDTH = 1080;
 export const CANVAS_HEIGHT = 1920;
 
-export type SidebarTab = 'media' | 'text' | 'widgets' | 'templates';
+export type SidebarTab = 'media' | 'text' | 'widgets' | 'templates' | 'favorites';
 
 export type ZoomMode = 'fit' | 0.5 | 0.75 | 1;
 
@@ -45,6 +45,7 @@ export interface BaseLayer {
   opacity: number; // 0.1 to 1
   visible: boolean;
   locked: boolean;
+  manualWidth?: number; // Width before scaling, in canvas pixels
 }
 
 export interface TextLayer extends BaseLayer {
@@ -52,11 +53,14 @@ export interface TextLayer extends BaseLayer {
   text: string;
   fontFamily: FontFamilyName;
   fontSize: number;
+  scale?: number;
   fontWeight: 400 | 600 | 700;
   width: number;
   textAlign: TextAlignment;
   color: string;
   backgroundColor: string;
+  backgroundEnabled?: boolean;
+  glowColor?: string;
   stylePreset: TextStylePreset;
   lineHeight: number;
 }
@@ -94,6 +98,12 @@ export interface WidgetLayer extends BaseLayer {
 
 export type Layer = TextLayer | WidgetLayer;
 
+export interface LayerWidth {
+  id: string;
+  width: number;
+  minWidth?: number;
+}
+
 export interface DesignDocument {
   projectName: string;
   background: BackgroundConfig;
@@ -107,6 +117,11 @@ export interface SavedTemplate {
   builtIn?: boolean;
   document: DesignDocument;
   createdAt: number;
+}
+
+export interface FavoriteLayer {
+  id: string;
+  layer: Layer;
 }
 
 export interface ExportProgressState {

@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   LayoutTemplate,
   Plus,
+  Star,
   Trash2,
   Type,
   Upload,
@@ -18,6 +19,7 @@ import {
 import {
   BackgroundConfig,
   DesignDocument,
+  FavoriteLayer,
   SavedTemplate,
   SidebarTab,
   TextStylePreset,
@@ -42,6 +44,9 @@ interface SidebarProps {
   customTemplates: SavedTemplate[];
   onSaveTemplate: (name: string) => void;
   onDeleteTemplate: (id: string) => void;
+  favorites: FavoriteLayer[];
+  onInsertFavorite: (favorite: FavoriteLayer) => void;
+  onRemoveFavorite: (id: string) => boolean;
 }
 
 const RAIL_TABS: { id: SidebarTab; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
@@ -49,6 +54,7 @@ const RAIL_TABS: { id: SidebarTab; label: string; icon: React.ComponentType<{ si
   { id: 'text', label: 'Texto', icon: Type },
   { id: 'widgets', label: 'Widgets', icon: LayoutGrid },
   { id: 'templates', label: 'Templates', icon: LayoutTemplate },
+  { id: 'favorites', label: 'Favoritos', icon: Star },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -62,6 +68,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   customTemplates,
   onSaveTemplate,
   onDeleteTemplate,
+  favorites,
+  onInsertFavorite,
+  onRemoveFavorite,
 }) => {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -143,6 +152,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {activeTab === 'text' && 'Tipografia e Presets'}
             {activeTab === 'widgets' && 'Widgets Interativos'}
             {activeTab === 'templates' && 'Templates Prontos'}
+            {activeTab === 'favorites' && 'Favoritos'}
           </h2>
         </div>
 
@@ -680,8 +690,65 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             </>
           )}
+          {activeTab === 'favorites' && (
+            <FavoritesList favorites={favorites} onInsert={onInsertFavorite} onRemove={onRemoveFavorite} />
+          )}
         </div>
       </div>
     </aside>
   );
 };
+
+function FavoritesList({ favorites, onInsert, onRemove }: {
+  favorites: FavoriteLayer[];
+  onInsert: (favorite: FavoriteLayer) => void;
+  onRemove: (id: string) => boolean;
+}) {
+  const [removeFailed, setRemoveFailed] = useState(false);
+
+  if (!favorites.length) {
+    return (
+      <p className="text-xs leading-relaxed text-[#A1A1AA]">
+        Selecione um texto ou widget no story e use «Salvar nos favoritos» no inspetor.
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <ul className="space-y-1.5">
+        {favorites.map((favorite) => {
+          const { layer } = favorite;
+          const Icon = layer.type === 'text' ? Type : layer.widgetType === 'check' ? CheckCircle2
+            : layer.widgetType === 'clock' ? Clock : AtSign;
+          const title = layer.type === 'text' ? layer.text.trim()
+            : layer.check?.text || layer.mention?.label;
+          const name = title || layer.name;
+          return (
+            <li key={favorite.id} className="flex items-center gap-1 rounded-lg border border-[#27272A] bg-[#18181B] p-1.5">
+              <button
+                type="button"
+                onClick={() => onInsert(favorite)}
+                title={name}
+                aria-label={`Inserir ${name}`}
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 text-left text-xs text-[#F4F4F5] hover:bg-[#27272A]"
+              >
+                <Icon size={15} className="shrink-0 text-[#A1A1AA]" />
+                <span className="truncate">{name}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={`Remover dos favoritos: ${name}`}
+                onClick={() => setRemoveFailed(!onRemove(favorite.id))}
+                className="shrink-0 rounded-md p-1.5 text-[#A1A1AA] hover:bg-[#27272A] hover:text-[#F87171]"
+              >
+                <Trash2 size={13} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {removeFailed && <p role="status" className="mt-2 text-xs text-[#FCA5A5]">O navegador não conseguiu remover o favorito.</p>}
+    </>
+  );
+}

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   BackgroundConfig,
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
   DesignDocument,
+  FavoriteLayer,
   Layer,
   SavedTemplate,
   SidebarTab,
@@ -18,6 +21,7 @@ import {
 
 const STORAGE_KEY = 'daily_studio_templates_v1';
 const DOC_STORAGE_KEY = 'daily_studio_doc_v2';
+const FAVORITES_STORAGE_KEY = 'daily_studio_favorites_v1';
 const MAX_HISTORY = 50;
 
 function cloneDoc(doc: DesignDocument): DesignDocument {
@@ -52,6 +56,16 @@ function loadCustomTemplates(): SavedTemplate[] {
   }
 }
 
+function loadFavorites(): FavoriteLayer[] {
+  try {
+    const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+    const favorites = raw ? JSON.parse(raw) : [];
+    return Array.isArray(favorites) ? favorites : [];
+  } catch {
+    return [];
+  }
+}
+
 export interface HistoryState {
   past: DesignDocument[];
   present: DesignDocument;
@@ -76,6 +90,7 @@ export function useEditorStore() {
   const [customTemplates, setCustomTemplates] = useState<SavedTemplate[]>(() =>
     loadCustomTemplates()
   );
+  const [favorites, setFavorites] = useState(loadFavorites);
 
   useEffect(() => {
     try {
@@ -362,6 +377,37 @@ export function useEditorStore() {
     setCustomTemplates((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const persistFavorites = (next: FavoriteLayer[]) => {
+    try {
+      window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+      setFavorites(next);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const saveFavorite = (layer: Layer) => persistFavorites([
+    { id: createId('fav'), layer: structuredClone(layer) },
+    ...favorites,
+  ]);
+
+  const removeFavorite = (id: string) => persistFavorites(favorites.filter((favorite) => favorite.id !== id));
+
+  const insertFavorite = (favorite: FavoriteLayer) => {
+    const layer = {
+      ...structuredClone(favorite.layer),
+      id: createId(favorite.layer.type === 'text' ? 'txt' : 'wdg'),
+      x: CANVAS_WIDTH / 2,
+      y: CANVAS_HEIGHT / 2,
+      visible: true,
+      locked: false,
+    };
+    updateDocument((d) => ({ ...d, layers: [...d.layers, layer] }), true);
+    setSelectedLayerId(layer.id);
+    setEditingLayerId(null);
+  };
+
   return {
     doc,
     canUndo,
@@ -395,5 +441,9 @@ export function useEditorStore() {
     customTemplates,
     saveCurrentAsTemplate,
     deleteCustomTemplate,
+    favorites,
+    saveFavorite,
+    removeFavorite,
+    insertFavorite,
   };
 }

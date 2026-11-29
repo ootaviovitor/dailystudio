@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { ClockWidgetData, WidgetTheme } from '../../types';
+import { MIN_RETRO_CLOCK_WIDTH } from '../../utils/layerGeometry';
 
 interface ClockWidgetProps {
   data: ClockWidgetData;
   theme: WidgetTheme;
+  manualWidth?: number;
   isEditing: boolean;
   onChange: (patch: Partial<ClockWidgetData>) => void;
   onFinishEdit: () => void;
@@ -27,11 +29,14 @@ function getFormattedNow(): { time: string; date: string } {
 export const ClockWidget: React.FC<ClockWidgetProps> = ({
   data,
   theme,
+  manualWidth,
   isEditing,
   onChange,
   onFinishEdit,
 }) => {
   const [live, setLive] = useState(getFormattedNow);
+  const hasManualWidth = manualWidth !== undefined;
+  const clockWidth = hasManualWidth ? { width: manualWidth, minWidth: 'min-content' } : undefined;
 
   useEffect(() => {
     if (data.mode !== 'auto') return;
@@ -51,56 +56,57 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
     onChange({ mode: 'manual', manualTime: value });
   };
 
+  const timeInput = (color: string) => isEditing && (
+    <input
+      autoFocus
+      type="text"
+      value={data.mode === 'auto' ? displayTime : data.manualTime}
+      maxLength={5}
+      aria-label="Editar horário no canvas"
+      onPointerDown={(event) => event.stopPropagation()}
+      onChange={(event) => handleInlineEdit(event.target.value)}
+      onBlur={onFinishEdit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === 'Escape') onFinishEdit();
+      }}
+      className="absolute inset-0 h-full w-full rounded-lg bg-black/20 text-center outline-none select-text"
+      style={{ font: 'inherit', letterSpacing: 'inherit', color }}
+    />
+  );
+
   if (data.visual === 'minimal') {
     const textColor = theme === 'dark' ? '#09090B' : '#FFFFFF';
     const subColor = theme === 'dark' ? 'rgba(9,9,11,0.68)' : 'rgba(255,255,255,0.78)';
     return (
-      <div className="flex flex-col items-center select-none px-8 py-4">
-        {isEditing ? (
-          <input
-            autoFocus
-            type="text"
-            value={displayTime}
-            maxLength={5}
-            onPointerDown={(e) => e.stopPropagation()}
-            onChange={(e) => handleInlineEdit(e.target.value)}
-            onBlur={onFinishEdit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === 'Escape') onFinishEdit();
-            }}
-            className="w-[440px] bg-black/30 text-center outline-none rounded-2xl border border-white/40"
-            style={{
-              fontFamily: '"Montserrat", sans-serif',
-              fontSize: '132px',
-              fontWeight: 700,
-              lineHeight: 1,
-              letterSpacing: '-0.03em',
-              color: textColor,
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          />
-        ) : (
-          <div
-            style={{
-              fontFamily: '"Montserrat", sans-serif',
-              fontSize: '136px',
-              fontWeight: 700,
-              lineHeight: 1,
-              letterSpacing: '-0.03em',
-              color: textColor,
-              fontVariantNumeric: 'tabular-nums',
-              textShadow:
-                theme === 'dark'
-                  ? '0 4px 18px rgba(255,255,255,0.22)'
-                  : '0 8px 36px rgba(0,0,0,0.45)',
-            }}
-          >
-            {displayTime}
-          </div>
-        )}
+      <div
+        className="flex flex-col items-center select-none whitespace-nowrap px-8 py-4"
+        data-clock-min-padding={12}
+        style={{ ...clockWidth, paddingInline: hasManualWidth ? 12 : undefined }}
+      >
+        <div
+          className="relative"
+          data-clock-content
+          style={{
+            fontFamily: '"Montserrat", sans-serif',
+            fontSize: '136px',
+            fontWeight: 700,
+            lineHeight: 1,
+            letterSpacing: '-0.03em',
+            color: textColor,
+            fontVariantNumeric: 'tabular-nums',
+            textShadow:
+              theme === 'dark'
+                ? '0 4px 18px rgba(255,255,255,0.22)'
+                : '0 8px 36px rgba(0,0,0,0.45)',
+          }}
+        >
+          <span className={isEditing ? 'invisible' : undefined}>{displayTime}</span>
+          {timeInput(textColor)}
+        </div>
         {data.showDate && (
           <div
             className="mt-3 tracking-[0.22em]"
+            data-clock-content
             style={{
               fontFamily: '"Space Mono", monospace',
               fontSize: '26px',
@@ -146,47 +152,33 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
 
     return (
       <div
-        className="flex flex-col items-center justify-center rounded-[42px] px-14 py-8 shadow-[0_24px_60px_rgba(0,0,0,0.35)]"
-        style={surfaceStyle}
+        className="flex flex-col items-center justify-center whitespace-nowrap rounded-[42px] px-14 py-8 shadow-[0_24px_60px_rgba(0,0,0,0.35)]"
+        data-clock-min-padding={14}
+        style={{
+          ...surfaceStyle,
+          ...clockWidth,
+          paddingInline: hasManualWidth ? 14 : undefined,
+        }}
       >
-        {isEditing ? (
-          <input
-            autoFocus
-            type="text"
-            value={displayTime}
-            maxLength={5}
-            onPointerDown={(e) => e.stopPropagation()}
-            onChange={(e) => handleInlineEdit(e.target.value)}
-            onBlur={onFinishEdit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === 'Escape') onFinishEdit();
-            }}
-            className="w-[360px] bg-transparent text-center outline-none border-b-2 border-current"
-            style={{
-              fontFamily: '"Inter", sans-serif',
-              fontSize: '104px',
-              fontWeight: 700,
-              lineHeight: 1.02,
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          />
-        ) : (
-          <div
-            style={{
-              fontFamily: '"Inter", sans-serif',
-              fontSize: '104px',
-              fontWeight: 700,
-              lineHeight: 1.02,
-              letterSpacing: '-0.02em',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            {displayTime}
-          </div>
-        )}
+        <div
+          className="relative"
+          data-clock-content
+          style={{
+            fontFamily: '"Inter", sans-serif',
+            fontSize: '104px',
+            fontWeight: 700,
+            lineHeight: 1.02,
+            letterSpacing: '-0.02em',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          <span className={isEditing ? 'invisible' : undefined}>{displayTime}</span>
+          {timeInput('inherit')}
+        </div>
         {data.showDate && (
           <div
             className="mt-2 tracking-[0.2em] opacity-75"
+            data-clock-content
             style={{
               fontFamily: '"Space Mono", monospace',
               fontSize: '23px',
@@ -218,88 +210,70 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
 
   return (
     <div
-      className="flex flex-col items-center rounded-[36px] p-5 shadow-[0_28px_70px_rgba(0,0,0,0.48)]"
+      className="flex flex-col items-center whitespace-nowrap rounded-[36px] p-5 shadow-[0_28px_70px_rgba(0,0,0,0.48)]"
       style={{
         backgroundColor: bezelBg,
         border: `2px solid ${bezelBorder}`,
         backdropFilter: theme === 'frosted' ? 'blur(20px)' : undefined,
         WebkitBackdropFilter: theme === 'frosted' ? 'blur(20px)' : undefined,
+        width: manualWidth,
+        minWidth: MIN_RETRO_CLOCK_WIDTH,
+        paddingInline: hasManualWidth ? 'clamp(12px, (100% - 388px) / 2, 20px)' : undefined,
       }}
     >
-      {isEditing ? (
-        <div className="px-6 py-4">
-          <input
-            autoFocus
-            type="text"
-            value={displayTime}
-            maxLength={5}
-            onPointerDown={(e) => e.stopPropagation()}
-            onChange={(e) => handleInlineEdit(e.target.value)}
-            onBlur={onFinishEdit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === 'Escape') onFinishEdit();
-            }}
-            className="w-[340px] bg-transparent text-center outline-none border-b-2 border-white/40"
-            style={{
-              fontFamily: '"Space Mono", monospace',
-              fontSize: '94px',
-              fontWeight: 700,
-              color: digitColor,
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          />
-        </div>
-      ) : (
-        <div className="flex items-center gap-4">
-          {[hh.padStart(2, '0'), mm.padStart(2, '0')].map((pair, idx) => (
-            <React.Fragment key={idx}>
+      <div
+        className="relative flex items-center gap-4"
+        style={{
+          width: hasManualWidth ? '100%' : undefined,
+          gap: hasManualWidth ? 'clamp(8px, 3%, 16px)' : undefined,
+          fontFamily: '"Space Mono", monospace',
+          fontSize: '96px',
+          fontWeight: 700,
+          lineHeight: 1,
+          fontVariantNumeric: 'tabular-nums',
+        }}
+      >
+        {[hh.padStart(2, '0'), mm.padStart(2, '0')].map((pair, idx) => (
+          <React.Fragment key={idx}>
+            <div
+              className="relative flex h-[156px] w-[176px] items-center justify-center rounded-[22px] overflow-hidden"
+              style={{
+                background: cardBg,
+                border: isLightRetro
+                  ? '2px solid rgba(9,9,11,0.1)'
+                  : '2px solid rgba(255,255,255,0.08)',
+                flex: hasManualWidth ? '1 1 0' : undefined,
+              }}
+            >
+              <span className={isEditing ? 'invisible' : undefined} style={{ color: digitColor }}>
+                {pair}
+              </span>
+              {/* Split-flap hinge divider */}
               <div
-                className="relative flex h-[156px] w-[176px] items-center justify-center rounded-[22px] overflow-hidden"
+                className="pointer-events-none absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2"
                 style={{
-                  background: cardBg,
-                  border: isLightRetro
-                    ? '2px solid rgba(9,9,11,0.1)'
-                    : '2px solid rgba(255,255,255,0.08)',
+                  backgroundColor: isLightRetro
+                    ? 'rgba(0,0,0,0.12)'
+                    : 'rgba(0,0,0,0.65)',
                 }}
-              >
+              />
+            </div>
+            {idx === 0 && (
+              <div className={`flex shrink-0 flex-col gap-4 ${isEditing ? 'invisible' : ''}`}>
                 <span
-                  style={{
-                    fontFamily: '"Space Mono", monospace',
-                    fontSize: '96px',
-                    fontWeight: 700,
-                    lineHeight: 1,
-                    color: digitColor,
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  {pair}
-                </span>
-                {/* Split-flap hinge divider */}
-                <div
-                  className="pointer-events-none absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2"
-                  style={{
-                    backgroundColor: isLightRetro
-                      ? 'rgba(0,0,0,0.12)'
-                      : 'rgba(0,0,0,0.65)',
-                  }}
+                  className="h-3.5 w-3.5 rounded-full"
+                  style={{ backgroundColor: digitColor, opacity: 0.7 }}
+                />
+                <span
+                  className="h-3.5 w-3.5 rounded-full"
+                  style={{ backgroundColor: digitColor, opacity: 0.7 }}
                 />
               </div>
-              {idx === 0 && (
-                <div className="flex flex-col gap-4">
-                  <span
-                    className="h-3.5 w-3.5 rounded-full"
-                    style={{ backgroundColor: digitColor, opacity: 0.7 }}
-                  />
-                  <span
-                    className="h-3.5 w-3.5 rounded-full"
-                    style={{ backgroundColor: digitColor, opacity: 0.7 }}
-                  />
-                </div>
-              )}
-            </React.Fragment>
-          ))}
-        </div>
-      )}
+            )}
+          </React.Fragment>
+        ))}
+        {timeInput(digitColor)}
+      </div>
 
       {data.showDate && (
         <div

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
@@ -14,6 +14,7 @@ import {
   Lock,
   MapPin,
   RotateCcw,
+  Star,
   Trash2,
   Type,
   Unlock,
@@ -24,6 +25,7 @@ import {
   DesignDocument,
   FontFamilyName,
   Layer,
+  LayerWidth,
   TextAlignment,
   TextLayer,
   TextStylePreset,
@@ -31,10 +33,26 @@ import {
   WidgetTheme,
 } from '../types';
 import { FONT_FAMILIES, TEXT_COLOR_SWATCHES } from '../data/presets';
+import {
+  clamp,
+  getLayerScale,
+  getMinLayerWidth,
+  getScaleLimits,
+  getTextGlowColor,
+  hasTextBackground,
+  keepsWidgetProportions,
+  MAX_FONT_SIZE,
+  MAX_LAYER_WIDTH,
+  MAX_WIDGET_SCALE,
+  MIN_FONT_SIZE,
+  MIN_WIDGET_SCALE,
+} from '../utils/layerGeometry';
 
 interface InspectorProps {
   doc: DesignDocument;
   selectedLayer: Layer | null;
+  selectedWidth?: LayerWidth;
+  onSaveFavorite: (layer: Layer) => boolean;
   onSelectLayer: (id: string | null) => void;
   onUpdateBackground: (patch: Partial<BackgroundConfig>, recordHistory?: boolean) => void;
   onUpdateLayer: (id: string, patch: Partial<Layer>, recordHistory?: boolean) => void;
@@ -69,6 +87,8 @@ const TEXT_PRESETS: { id: TextStylePreset; label: string }[] = [
 export const Inspector: React.FC<InspectorProps> = ({
   doc,
   selectedLayer,
+  selectedWidth,
+  onSaveFavorite,
   onSelectLayer,
   onUpdateBackground,
   onUpdateLayer,
@@ -297,6 +317,17 @@ export const Inspector: React.FC<InspectorProps> = ({
           </>
         )}
 
+        {selectedLayer && (
+          <div key={selectedLayer.id} className="space-y-3 border-b border-[#27272A] pb-4">
+            <WidthControl
+              layer={selectedLayer}
+              width={selectedWidth}
+              onUpdate={(patch) => onUpdateLayer(selectedLayer.id, patch)}
+            />
+            <SaveFavoriteButton onSave={() => onSaveFavorite(selectedLayer)} />
+          </div>
+        )}
+
         {/* CASE 2: TEXT LAYER SELECTED */}
         {selectedLayer && selectedLayer.type === 'text' && (
           <TextInspectorControls
@@ -430,6 +461,9 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
   onDuplicate,
   onDelete,
 }) => {
+  const scale = getLayerScale(layer);
+  const backgroundEnabled = hasTextBackground(layer);
+  const effectiveFontSize = Math.round(layer.fontSize * scale);
   return (
     <div className="space-y-4">
       {/* Text Content */}
@@ -455,6 +489,7 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
               <button
                 key={p.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onUpdate({ stylePreset: p.id }, true)}
                 className={`rounded-md py-1.5 text-[11px] font-medium border transition-colors cursor-pointer ${
                   active
@@ -492,17 +527,19 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
         <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px]">
           <span className="text-[#8E8E93]">Tamanho</span>
-          <span className="font-ui-mono text-[#E4E4E7]">{layer.fontSize}px</span>
+          <span className="font-ui-mono text-[#E4E4E7]">{effectiveFontSize}px</span>
         </div>
         <input
           type="range"
-          min={24}
-          max={160}
+          aria-label="Tamanho da fonte"
+          disabled={layer.locked}
+          min={MIN_FONT_SIZE}
+          max={MAX_FONT_SIZE}
           step={1}
-          value={layer.fontSize}
+          value={effectiveFontSize}
           onPointerDown={() => onRecordSnapshot(doc)}
           onChange={(e) =>
-            onUpdate({ fontSize: Number(e.target.value) }, false)
+            onUpdate({ fontSize: Number(e.target.value) / scale }, false)
           }
           className="studio-slider"
         />
@@ -514,9 +551,9 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
             <div className="grid grid-cols-3 gap-1 bg-[#18181B] border border-[#27272A] rounded-lg p-0.5">
               {(
                 [
-                  { id: 'left' as TextAlignment, icon: AlignLeft },
-                  { id: 'center' as TextAlignment, icon: AlignCenter },
-                  { id: 'right' as TextAlignment, icon: AlignRight },
+                  { id: 'left' as TextAlignment, icon: AlignLeft, label: 'Alinhar à esquerda' },
+                  { id: 'center' as TextAlignment, icon: AlignCenter, label: 'Centralizar texto' },
+                  { id: 'right' as TextAlignment, icon: AlignRight, label: 'Alinhar à direita' },
                 ] as const
               ).map((a) => {
                 const Icon = a.icon;
@@ -525,6 +562,8 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
                   <button
                     key={a.id}
                     type="button"
+                      aria-label={a.label}
+                      aria-pressed={active}
                     onClick={() => onUpdate({ textAlign: a.id }, true)}
                     className={`flex h-7 items-center justify-center rounded-md transition-colors cursor-pointer ${
                       active
@@ -564,63 +603,34 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
         </div>
         </div>
 
-      {/* Text Color */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium text-[#8E8E93]">Cor do texto</span>
+      <ColorControl label="Cor do texto" value={layer.color} onChange={(color) => onUpdate({ color })} />
+
+      <div className="space-y-2">
+        <label className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#D4D4D8]">
+          Fundo
           <input
-            type="color"
-            value={layer.color}
-            onChange={(e) => onUpdate({ color: e.target.value }, true)}
-            className="h-5 w-5 rounded border border-[#3F3F46] bg-transparent cursor-pointer"
+            type="checkbox"
+            checked={backgroundEnabled}
+            onChange={(event) => onUpdate({ backgroundEnabled: event.target.checked })}
+            className="h-4 w-4 cursor-pointer accent-[#F4F4F5]"
           />
-        </div>
-        <div className="grid grid-cols-8 gap-1.5">
-          {TEXT_COLOR_SWATCHES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => onUpdate({ color: c }, true)}
-              className={`h-6 rounded border cursor-pointer ${
-                layer.color.toLowerCase() === c.toLowerCase()
-                  ? 'border-white ring-1 ring-white'
-                  : 'border-[#323238]'
-              }`}
-              style={{ backgroundColor: c }}
-            />
-          ))}
-        </div>
+        </label>
+        {backgroundEnabled && (
+          <ColorControl
+            label="Cor do fundo"
+            value={layer.backgroundColor}
+            onChange={(backgroundColor) => onUpdate({ backgroundColor, glowColor: getTextGlowColor(layer) })}
+          />
+        )}
       </div>
 
-      {/* Background / Accent Color */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium text-[#8E8E93]">
-            {layer.stylePreset === 'neon' ? 'Cor do brilho' : 'Cor do fundo da caixa'}
-          </span>
-          <input
-            type="color"
-            value={layer.backgroundColor}
-            onChange={(e) => onUpdate({ backgroundColor: e.target.value }, true)}
-            className="h-5 w-5 rounded border border-[#3F3F46] bg-transparent cursor-pointer"
-          />
-        </div>
-        <div className="grid grid-cols-8 gap-1.5">
-          {TEXT_COLOR_SWATCHES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => onUpdate({ backgroundColor: c }, true)}
-              className={`h-6 rounded border cursor-pointer ${
-                layer.backgroundColor.toLowerCase() === c.toLowerCase()
-                  ? 'border-white ring-1 ring-white'
-                  : 'border-[#323238]'
-              }`}
-              style={{ backgroundColor: c }}
-            />
-          ))}
-        </div>
-      </div>
+      {layer.stylePreset === 'neon' && (
+        <ColorControl
+          label="Cor do brilho"
+          value={getTextGlowColor(layer)}
+          onChange={(glowColor) => onUpdate({ glowColor })}
+        />
+      )}
 
       {/* Opacity & Rotation */}
       <div className="grid grid-cols-2 gap-3 pt-1">
@@ -903,9 +913,11 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
           </div>
           <input
             type="range"
-            min={0.5}
-            max={2}
-            step={0.02}
+            aria-label="Escala do widget"
+            disabled={layer.locked}
+            min={MIN_WIDGET_SCALE}
+            max={MAX_WIDGET_SCALE}
+            step={0.01}
             value={layer.scale}
             onPointerDown={() => onRecordSnapshot(doc)}
             onChange={(e) => onUpdate({ scale: Number(e.target.value) }, false)}
@@ -965,6 +977,138 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
     </div>
   );
 };
+
+function WidthControl({ layer, width, onUpdate }: {
+  layer: Layer;
+  width?: LayerWidth;
+  onUpdate: (patch: Partial<Layer>) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const scale = getLayerScale(layer);
+  const proportional = keepsWidgetProportions(layer);
+  const manualWidth = proportional ? undefined : layer.manualWidth;
+  const displayed = width
+    ? Math.round(width.width)
+    : manualWidth === undefined ? undefined : Math.round(manualWidth * scale);
+  const minimum = width?.minWidth ?? getMinLayerWidth(layer);
+  const automatic = manualWidth === undefined;
+  const naturalWidth = width?.width ? width.width / scale : undefined;
+  const scaleLimits = getScaleLimits(layer);
+  const minWidth = proportional && naturalWidth ? naturalWidth * scaleLimits.min : minimum * scale;
+  const maxWidth = proportional && naturalWidth ? naturalWidth * scaleLimits.max : MAX_LAYER_WIDTH * scale;
+
+  const commit = (input: HTMLInputElement) => {
+    if (draft !== null) {
+      const value = input.valueAsNumber;
+      if (Number.isFinite(value) && value !== displayed) {
+        if (!proportional) {
+          onUpdate({ manualWidth: clamp(value / scale, minimum, MAX_LAYER_WIDTH) });
+        } else if (naturalWidth) {
+          onUpdate({ scale: clamp(value / naturalWidth, scaleLimits.min, scaleLimits.max) });
+        }
+      }
+    }
+    setDraft(null);
+  };
+
+  return (
+    <div className="flex items-end gap-2">
+      <label className="min-w-0 flex-1 space-y-1.5 text-[11px] font-medium text-[#A1A1AA]">
+        <span>Largura (px)</span>
+        <input
+          type="number"
+          min={Math.ceil(minWidth)}
+          max={Math.floor(maxWidth)}
+          value={draft ?? displayed ?? ''}
+          placeholder={proportional ? '—' : 'Automática'}
+          disabled={layer.locked || (proportional && naturalWidth === undefined)}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={(event) => commit(event.currentTarget)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.currentTarget.value = displayed?.toString() ?? '';
+              event.currentTarget.blur();
+            }
+            if (event.key === 'Enter') event.currentTarget.blur();
+          }}
+          className="h-8 w-full rounded-lg border border-[#3F3F46] bg-[#18181B] px-2.5 font-ui-mono text-xs text-[#F4F4F5] outline-none focus:border-[#A1A1AA] disabled:opacity-55"
+        />
+      </label>
+      {!proportional && (
+        <button
+          type="button"
+          aria-pressed={automatic}
+          disabled={layer.locked}
+          onClick={() => {
+            if (!automatic) onUpdate({ manualWidth: undefined });
+          }}
+          className={`h-8 rounded-lg border px-2.5 text-[11px] font-medium disabled:opacity-55 ${automatic
+            ? 'border-[#52525B] bg-[#27272A] text-[#F4F4F5]'
+            : 'border-[#3F3F46] bg-[#18181B] text-[#A1A1AA] hover:text-white'}`}
+        >
+          Automática
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SaveFavoriteButton({ onSave }: { onSave: () => boolean }) {
+  const [result, setResult] = useState<'saved' | 'error' | null>(null);
+  return (
+    <div className="space-y-1">
+      <button
+        type="button"
+        onClick={() => setResult(onSave() ? 'saved' : 'error')}
+        className="flex items-center gap-1.5 rounded-md px-1 py-1 text-[11px] font-medium text-[#D4D4D8] hover:bg-[#27272A] hover:text-white"
+      >
+        <Star size={13} /> Salvar nos favoritos
+      </button>
+      <div role="status" className="text-[11px]">
+        {result === 'saved' && <span className="text-[#D4D4D8]">Elemento salvo.</span>}
+        {result === 'error' && <span className="text-[#FCA5A5]">O navegador não conseguiu salvar o elemento.</span>}
+      </div>
+    </div>
+  );
+}
+
+function ColorControl({ label, value, onChange }: {
+  label: string;
+  value: string;
+  onChange: (color: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <label htmlFor={id} className="text-[11px] font-medium text-[#A1A1AA]">{label}</label>
+        <input
+          id={id}
+          type="color"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="h-6 w-7 cursor-pointer rounded border border-[#52525B] bg-transparent"
+        />
+      </div>
+      <div className="grid grid-cols-8 gap-1.5">
+        {TEXT_COLOR_SWATCHES.map((color) => {
+          const selected = value.toLowerCase() === color.toLowerCase();
+          return (
+            <button
+              key={color}
+              type="button"
+              aria-label={`${label} ${color}`}
+              aria-pressed={selected}
+              onClick={() => onChange(color)}
+              className={`h-6 cursor-pointer rounded border ${selected ? 'border-white ring-1 ring-white' : 'border-[#323238]'}`}
+              style={{ backgroundColor: color }}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 /* ---------- Shared Layer Order / Duplicate / Delete Strip ---------- */
 

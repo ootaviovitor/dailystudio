@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-11-29T17:40:53.616Z",
+        "reason": "Daily Studio: DESIGN.md define Plus Jakarta Sans como a fonte da interface do editor."
+      }
+    ]
+  }
+}

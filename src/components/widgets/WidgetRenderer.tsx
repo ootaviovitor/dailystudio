@@ -1,5 +1,6 @@
 import React from 'react';
 import { WidgetLayer } from '../../types';
+import { getLayerLayoutWidth } from '../../utils/layerGeometry';
 import { CheckWidget } from './CheckWidget';
 import { ClockWidget } from './ClockWidget';
 import { MentionWidget } from './MentionWidget';
@@ -13,10 +14,21 @@ interface WidgetRendererProps {
 
 export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
   layer,
+  ...props
+}) => layer.widgetType === 'clock' ? (
+  <WidgetContent layer={layer} {...props} />
+) : (
+  <div style={getLayerLayoutWidth(layer)}>
+    <WidgetContent layer={layer} {...props} />
+  </div>
+);
+
+function WidgetContent({
+  layer,
   isEditing,
   onUpdateWidgetData,
   onFinishEdit,
-}) => {
+}: WidgetRendererProps) {
   switch (layer.widgetType) {
     case 'clock':
       if (!layer.clock) return null;
@@ -24,6 +36,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
         <ClockWidget
           data={layer.clock}
           theme={layer.theme}
+          manualWidth={layer.manualWidth}
           isEditing={isEditing}
           onChange={(patch) =>
             onUpdateWidgetData({ clock: { ...layer.clock!, ...patch } })
@@ -60,4 +73,4 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
     default:
       return null;
   }
-};
+}

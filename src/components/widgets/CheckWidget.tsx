@@ -1,6 +1,7 @@
 import React from 'react';
-import { CheckCircle2, Circle } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { CheckWidgetData, WidgetTheme } from '../../types';
+import { InlineText } from '../InlineText';
 
 interface CheckWidgetProps {
   data: CheckWidgetData;
@@ -20,50 +21,23 @@ export const CheckWidget: React.FC<CheckWidgetProps> = ({
   const s = themes[theme];
 
   return (
-    <div className="select-none" style={{ width: 'fit-content', maxWidth: 780 }}>
-      <div
-        className="flex items-center gap-5 rounded-[28px] px-9 py-7"
-        style={s.card}
-      >
-        <div className="shrink-0">{s.icon}</div>
-
-        <div className="flex-1 min-w-0">
-          {isEditing ? (
-            <textarea
-              autoFocus
-              rows={1}
-              value={data.text}
-              onPointerDown={(e) => e.stopPropagation()}
-              onChange={(e) => onChange({ text: e.target.value })}
-              onBlur={onFinishEdit}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') onFinishEdit();
-              }}
-              className="w-full resize-none overflow-hidden bg-transparent outline-none rounded-lg border border-current/20 px-2 py-1"
-              style={{
-                fontFamily: s.textFont,
-                fontSize: s.textSize,
-                fontWeight: 700,
-                lineHeight: 1.3,
-                color: s.textColor,
-              }}
-            />
-          ) : (
-            <div
-              className="break-words"
-              style={{
-                fontFamily: s.textFont,
-                fontSize: s.textSize,
-                fontWeight: 700,
-                lineHeight: 1.3,
-                color: s.textColor,
-              }}
-            >
-              {data.text || 'Treino concluído!'}
-            </div>
-          )}
-        </div>
-      </div>
+    <div className="flex select-none items-center gap-5 rounded-[28px] px-9 py-7" style={s.card}>
+      <div className="shrink-0">{s.icon}</div>
+      <InlineText
+        text={data.text}
+        fallback="Treino concluído!"
+        isEditing={isEditing}
+        onChange={(text) => onChange({ text })}
+        onFinishEdit={onFinishEdit}
+        style={{
+          flexGrow: 1,
+          fontFamily: s.textFont,
+          fontSize: s.textSize,
+          fontWeight: 700,
+          lineHeight: 1.3,
+          color: s.textColor,
+        }}
+      />
     </div>
   );
 };

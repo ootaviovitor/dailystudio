@@ -14,10 +14,14 @@ import {
   CANVAS_WIDTH,
   DesignDocument,
   Layer,
-  TextLayer,
-  WidgetLayer,
+  LayerWidth,
   ZoomMode,
 } from '../types';
+import {
+  clamp, getClockContentMinWidth, getLayerScale, getMinLayerWidth, getScaleLimits,
+  keepsWidgetProportions, MAX_LAYER_WIDTH, rotatePoint,
+} from '../utils/layerGeometry';
+import { TextLayerContent } from './TextLayerContent';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 
 interface CanvasStageProps {
@@ -30,28 +34,90 @@ interface CanvasStageProps {
   artboardRef: React.RefObject<HTMLDivElement | null>;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   onEffectiveScaleChange: (scale: number) => void;
+  onSelectedWidthChange: (size: LayerWidth | null) => void;
   onSelectLayer: (id: string | null) => void;
   onStartEditing: (id: string | null) => void;
   onUpdateLayer: (id: string, patch: Partial<Layer>, recordHistory?: boolean) => void;
   onRecordSnapshot: (snapshot: DesignDocument) => void;
 }
 
-type InteractionMode = 'drag' | 'resize' | 'rotate';
-
-interface ActiveInteraction {
-  mode: InteractionMode;
+interface InteractionStart {
   layerId: string;
+  pointerId: number;
   startPointerX: number;
   startPointerY: number;
   startLayerX: number;
   startLayerY: number;
   startRotation: number;
-  startFontSize?: number;
-  startScale?: number;
-  startDistFromCenter?: number;
-  startAngle?: number;
   hasMutated: boolean;
   snapshot: DesignDocument;
+}
+
+const RESIZE_HANDLES = [
+  { x: -1, y: -1, label: 'canto superior esquerdo' },
+  { x: 0, y: -1, label: 'topo' },
+  { x: 1, y: -1, label: 'canto superior direito' },
+  { x: -1, y: 0, label: 'lado esquerdo' },
+  { x: 1, y: 0, label: 'lado direito' },
+  { x: -1, y: 1, label: 'canto inferior esquerdo' },
+  { x: 0, y: 1, label: 'base' },
+  { x: 1, y: 1, label: 'canto inferior direito' },
+] as const;
+
+type ResizeHandle = (typeof RESIZE_HANDLES)[number];
+
+type ActiveInteraction = InteractionStart & (
+  | { mode: 'drag' }
+  | { mode: 'rotate'; startAngle: number }
+  | {
+      mode: 'resize';
+      handle: ResizeHandle;
+      width: number;
+      height: number;
+      minWidth: number;
+      reflowsWidth: boolean;
+      layer: Layer;
+      lastValue: number;
+    }
+);
+
+function resizeCursor(handle: ResizeHandle, rotation: number) {
+  const angle = Math.atan2(handle.y, handle.x) * 180 / Math.PI + rotation;
+  const index = ((Math.round(angle / 45) % 4) + 4) % 4;
+  return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][index];
+}
+
+function getResizePatch(active: Extract<ActiveInteraction, { mode: 'resize' }>, dx: number, dy: number) {
+  const { handle, width, height, layer } = active;
+  const local = rotatePoint(dx, dy, -layer.rotation);
+  const scale = getLayerScale(layer);
+  let nextWidth = width;
+  let nextHeight = height;
+  let value: number;
+  let dimensions: Partial<Layer>;
+
+  if (active.reflowsWidth) {
+    value = clamp((width + local.x * handle.x) / scale, active.minWidth, MAX_LAYER_WIDTH);
+    if (Math.abs(value - width / scale) < 0.02) value = width / scale;
+    nextWidth = value * scale;
+    dimensions = { manualWidth: value === width / scale ? layer.manualWidth : value };
+  } else {
+    const vectorX = handle.x * width;
+    const vectorY = handle.y * height;
+    const ratio = 1 + (local.x * vectorX + local.y * vectorY) / (vectorX ** 2 + vectorY ** 2);
+    const limits = getScaleLimits(layer);
+    value = clamp(Math.round(scale * ratio * 10000) / 10000, limits.min, limits.max);
+    nextWidth = width * value / scale;
+    nextHeight = height * value / scale;
+    dimensions = { scale: value === scale ? layer.scale : value };
+  }
+
+  const shift = rotatePoint(
+    handle.x * (nextWidth - width) / 2,
+    handle.y * (nextHeight - height) / 2,
+    layer.rotation,
+  );
+  return { value, patch: { ...dimensions, x: layer.x + shift.x, y: layer.y + shift.y } };
 }
 
 function formatTime(seconds: number): string {
@@ -59,63 +125,6 @@ function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-function getTextBoxStyles(layer: TextLayer): React.CSSProperties {
-  const base: React.CSSProperties = {
-    fontFamily: `"${layer.fontFamily}", sans-serif`,
-    fontSize: `${layer.fontSize}px`,
-    fontWeight: layer.fontWeight,
-    lineHeight: layer.lineHeight,
-    textAlign: layer.textAlign,
-    color: layer.color,
-    width: 'fit-content',
-    maxWidth: `${layer.width}px`,
-    whiteSpace: 'pre-wrap',
-    wordBreak: 'break-word',
-  };
-
-  if (layer.stylePreset === 'clean') {
-    return {
-      ...base,
-      padding: '12px 18px',
-      textShadow:
-        layer.color.toLowerCase() === '#09090b' || layer.color.toLowerCase() === '#18181b'
-          ? 'none'
-          : '0 6px 28px rgba(0, 0, 0, 0.55)',
-    };
-  }
-
-  if (layer.stylePreset === 'solid') {
-    return {
-      ...base,
-      backgroundColor: layer.backgroundColor,
-      borderRadius: '28px',
-      padding: '26px 40px',
-      boxShadow: '0 18px 44px rgba(0, 0, 0, 0.3)',
-    };
-  }
-
-  if (layer.stylePreset === 'glass') {
-    return {
-      ...base,
-      backgroundColor: 'rgba(20, 20, 23, 0.48)',
-      border: '2px solid rgba(255, 255, 255, 0.22)',
-      borderRadius: '28px',
-      padding: '26px 40px',
-      backdropFilter: 'blur(22px)',
-      WebkitBackdropFilter: 'blur(22px)',
-      boxShadow: '0 20px 50px rgba(0, 0, 0, 0.34)',
-    };
-  }
-
-  // neon / destaque
-  return {
-    ...base,
-    padding: '16px 24px',
-    letterSpacing: '0.03em',
-    textShadow: `0 0 14px ${layer.backgroundColor}, 0 0 36px ${layer.backgroundColor}, 0 6px 24px rgba(0,0,0,0.6)`,
-  };
 }
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
@@ -128,6 +137,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   artboardRef,
   videoRef,
   onEffectiveScaleChange,
+  onSelectedWidthChange,
   onSelectLayer,
   onStartEditing,
   onUpdateLayer,
@@ -139,12 +149,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [snapGuideY, setSnapGuideY] = useState(false);
   const [rotatingAngle, setRotatingAngle] = useState<number | null>(null);
   const interactionRef = useRef<ActiveInteraction | null>(null);
-  const measuredElementsRef = useRef<
-    Map<HTMLElement, { layerId: string }>
-  >(new Map());
-  const [widgetSizes, setWidgetSizes] = useState<Map<string, { w: number; h: number }>>(
-    () => new Map()
-  );
+  const selectedLayerRef = useRef<HTMLDivElement>(null);
+  const textEditRecorded = useRef(false);
 
   // Video playback bar state
   const [isPlaying, setIsPlaying] = useState(true);
@@ -154,66 +160,35 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   const hasVideo = doc.background.type === 'video' && Boolean(doc.background.mediaUrl);
   const scale = zoomMode === 'fit' ? fitScale : zoomMode;
+  const selectedLayer = doc.layers.find((layer) => layer.id === selectedLayerId);
+  const selectedVisible = selectedLayer?.visible;
+  const selectedClock = selectedLayer?.type === 'widget' ? selectedLayer.clock : undefined;
 
   useEffect(() => {
     onEffectiveScaleChange(scale);
   }, [scale, onEffectiveScaleChange]);
 
-  // Measure widget content size via ResizeObserver.
-  // Parent divs use display:inline-flex so they naturally wrap content.
-  // We store the measured size for selection border alignment.
   useLayoutEffect(() => {
-    const observers = new Map<HTMLElement, ResizeObserver>();
-
-    const handler = (entries: ResizeObserverEntry[]) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const w = Math.round(
-        entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width
-      );
-      const h = Math.round(
-        entry.contentBoxSize?.[0]?.blockSize ?? entry.contentRect.height
-      );
-
-      const info = measuredElementsRef.current.get(entry.target as HTMLElement);
-      if (!info) return;
-
-      setWidgetSizes((prev) => {
-        if (prev.get(info.layerId)?.w === w && prev.get(info.layerId)?.h === h) return prev;
-        const next = new Map(prev);
-        next.set(info.layerId, { w, h });
-        return next;
-      });
-    };
-
-    const elMap = measuredElementsRef.current;
-    for (const el of elMap.keys()) {
-      if (!observers.has(el)) {
-        const obs = new ResizeObserver(handler);
-        obs.observe(el);
-        observers.set(el, obs);
-      }
+    const el = selectedLayerRef.current;
+    if (!el || !selectedLayerId) {
+      onSelectedWidthChange(null);
+      return;
     }
+    const reportWidth = () => onSelectedWidthChange({
+      id: selectedLayerId,
+      width: parseFloat(getComputedStyle(el).width),
+      minWidth: getClockContentMinWidth(el),
+    });
+    reportWidth();
+    const observer = new ResizeObserver(reportWidth);
+    observer.observe(el);
+    for (const part of el.querySelectorAll('[data-clock-content]')) observer.observe(part);
+    return () => observer.disconnect();
+  }, [selectedLayerId, selectedVisible, selectedClock?.visual, selectedClock?.showDate, onSelectedWidthChange]);
 
-    return () => {
-      for (const obs of observers.values()) {
-        obs.disconnect();
-      }
-      setWidgetSizes((prev) => {
-        const currentIds = new Set(doc.layers.map((l) => l.id));
-        const next = new Map(prev);
-        for (const [id] of next) {
-          if (!currentIds.has(id)) next.delete(id);
-        }
-        return next;
-      });
-      // Remove stale element refs for removed layers
-      const currentIds = new Set(doc.layers.map((l) => l.id));
-      for (const [el, info] of measuredElementsRef.current) {
-        if (!currentIds.has(info.layerId)) measuredElementsRef.current.delete(el);
-      }
-    };
-  }, [doc.layers]);
+  useLayoutEffect(() => {
+    textEditRecorded.current = false;
+  }, [editingLayerId]);
 
   // Measure available stage space cleanly via ResizeObserver
   useEffect(() => {
@@ -260,7 +235,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   useEffect(() => {
     const handlePointerMove = (e: PointerEvent) => {
       const active = interactionRef.current;
-      if (!active) return;
+      if (!active || active.pointerId !== e.pointerId) return;
 
       e.preventDefault();
 
@@ -296,25 +271,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       }
 
       if (active.mode === 'resize') {
-        const pt = clientToLogical(e.clientX, e.clientY);
-        const dist = Math.max(
-          24,
-          Math.hypot(pt.x - active.startLayerX, pt.y - active.startLayerY)
-        );
-        const ratio = dist / Math.max(24, active.startDistFromCenter ?? 100);
+        const dx = e.clientX - active.startPointerX;
+        const dy = e.clientY - active.startPointerY;
+        if (!active.hasMutated && Math.hypot(dx, dy) < 2) return;
+        const { value, patch } = getResizePatch(active, dx / scale, dy / scale);
+        if (Math.abs(value - active.lastValue) < 0.00001) return;
+        active.lastValue = value;
         commitFirstMutation();
-
-        if (active.startFontSize !== undefined) {
-          const nextFontSize = Math.round(
-            Math.min(180, Math.max(22, active.startFontSize * ratio))
-          );
-          onUpdateLayer(active.layerId, { fontSize: nextFontSize }, false);
-        } else if (active.startScale !== undefined) {
-          const nextScale = Number(
-            Math.min(2.2, Math.max(0.45, active.startScale * ratio)).toFixed(3)
-          );
-          onUpdateLayer(active.layerId, { scale: nextScale }, false);
-        }
+        onUpdateLayer(active.layerId, patch, false);
         return;
       }
 
@@ -325,7 +289,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           pt.x - active.startLayerX
         );
         const angleDeg = (angleRad * 180) / Math.PI;
-        const deltaDeg = angleDeg - (active.startAngle ?? 0);
+        const deltaDeg = angleDeg - active.startAngle;
         let nextRot = Math.round(active.startRotation + deltaDeg);
 
         // Normalize into [-180, 180]
@@ -345,8 +309,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       }
     };
 
-    const handlePointerUp = () => {
-      if (!interactionRef.current) return;
+    const handlePointerUp = (e: PointerEvent) => {
+      if (interactionRef.current?.pointerId !== e.pointerId) return;
       interactionRef.current = null;
       setSnapGuideX(false);
       setSnapGuideY(false);
@@ -361,10 +325,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
     };
-  }, [scale, onUpdateLayer, onRecordSnapshot]);
+  }, [artboardRef, scale, onUpdateLayer, onRecordSnapshot]);
 
   const startDrag = (e: React.PointerEvent, layer: Layer) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || interactionRef.current) return;
     e.stopPropagation();
 
     onSelectLayer(layer.id);
@@ -377,6 +341,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     interactionRef.current = {
       mode: 'drag',
       layerId: layer.id,
+      pointerId: e.pointerId,
       startPointerX: e.clientX,
       startPointerY: e.clientY,
       startLayerX: layer.x,
@@ -387,30 +352,43 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     };
   };
 
-  const startResize = (e: React.PointerEvent, layer: Layer) => {
-    if (e.button !== 0 || layer.locked) return;
+  const startResize = (e: React.PointerEvent<HTMLButtonElement>, layer: Layer, handle: ResizeHandle) => {
+    if (e.button !== 0 || layer.locked || interactionRef.current) return;
     e.stopPropagation();
-    const pt = clientToLogical(e.clientX, e.clientY);
-    const dist = Math.max(24, Math.hypot(pt.x - layer.x, pt.y - layer.y));
+    const el = e.currentTarget.closest('[data-layer-id]');
+    if (!el) return;
+    const style = getComputedStyle(el);
+    const width = parseFloat(style.width);
+    const height = parseFloat(style.height);
+    if (width <= 0 || height <= 0) return;
+    const reflowsWidth = handle.y === 0 && !keepsWidgetProportions(layer);
+
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
 
     interactionRef.current = {
       mode: 'resize',
       layerId: layer.id,
+      pointerId: e.pointerId,
       startPointerX: e.clientX,
       startPointerY: e.clientY,
       startLayerX: layer.x,
       startLayerY: layer.y,
       startRotation: layer.rotation,
-      startFontSize: layer.type === 'text' ? layer.fontSize : undefined,
-      startScale: layer.type === 'widget' ? layer.scale : undefined,
-      startDistFromCenter: dist,
+      width,
+      height,
+      minWidth: getClockContentMinWidth(el) ?? getMinLayerWidth(layer),
+      reflowsWidth,
+      layer,
+      handle,
+      lastValue: reflowsWidth ? width / getLayerScale(layer) : getLayerScale(layer),
       hasMutated: false,
       snapshot: doc,
     };
   };
 
   const startRotate = (e: React.PointerEvent, layer: Layer) => {
-    if (e.button !== 0 || layer.locked) return;
+    if (e.button !== 0 || layer.locked || interactionRef.current) return;
     e.stopPropagation();
     const pt = clientToLogical(e.clientX, e.clientY);
     const startAngle =
@@ -419,6 +397,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     interactionRef.current = {
       mode: 'rotate',
       layerId: layer.id,
+      pointerId: e.pointerId,
       startPointerX: e.clientX,
       startPointerY: e.clientY,
       startLayerX: layer.x,
@@ -472,7 +451,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         onSelectLayer(null);
         onStartEditing(null);
       }}
-      className="relative flex-1 h-full studio-stage-grid overflow-auto flex flex-col items-center justify-center p-6 select-none"
+      className="relative flex-1 h-full studio-stage-grid overflow-auto flex flex-col items-center-safe justify-center-safe p-6 select-none"
     >
       {/* Scaled Artboard Wrapper */}
       <div
@@ -556,18 +535,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             if (!layer.visible) return null;
             const isSelected = !isExporting && selectedLayerId === layer.id;
             const isEditing = !isExporting && editingLayerId === layer.id;
-            const widgetSize = widgetSizes.get(layer.id);
-
-            const registerContent = (el: HTMLElement | null) => {
-              if (!el) return;
-              const prev = measuredElementsRef.current.get(el);
-              if (prev?.layerId === layer.id) return;
-              measuredElementsRef.current.set(el, { layerId: layer.id });
-            };
-
             return (
               <div
                 key={layer.id}
+                data-layer-id={layer.id}
+                ref={selectedLayerId === layer.id ? selectedLayerRef : undefined}
                 onPointerDown={(e) => startDrag(e, layer)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
@@ -581,76 +553,48 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   left: `${layer.x}px`,
                   top: `${layer.y}px`,
                   transform: `translate(-50%, -50%) rotate(${layer.rotation}deg)`,
-                  opacity: layer.opacity,
                   cursor: layer.locked
                     ? 'default'
                     : isEditing
                       ? 'text'
                       : 'grab',
-                  display: 'inline-flex',
-                  ...(widgetSize
-                    ? {
-                        width: `${widgetSize.w}px`,
-                        height: `${widgetSize.h}px`,
-                      }
-                    : {}),
+                  width: 'max-content',
+                  touchAction: isEditing ? 'auto' : 'none',
                 }}
-                className="group"
               >
-                {/* Layer Content */}
-                {layer.type === 'text' ? (
-                  isEditing ? (
-                    <textarea
-                      autoFocus
-                      value={layer.text}
-                      rows={Math.max(1, layer.text.split('\n').length)}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onChange={(e) =>
-                        onUpdateLayer(layer.id, { text: e.target.value }, false)
-                      }
-                      onBlur={() => onStartEditing(null)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') {
-                          onStartEditing(null);
+                {/* Zoom changes layout dimensions, so the selection and artwork share a box. */}
+                <div style={{ zoom: getLayerScale(layer), opacity: layer.opacity }}>
+                  {layer.type === 'text' ? (
+                    <TextLayerContent
+                      layer={layer}
+                      canvasScale={scale}
+                      isEditing={isEditing}
+                      onChange={(text) => {
+                        if (!textEditRecorded.current) {
+                          textEditRecorded.current = true;
+                          onRecordSnapshot(doc);
                         }
+                        onUpdateLayer(layer.id, { text }, false);
                       }}
-                      style={getTextBoxStyles(layer)}
-                      className="resize-none overflow-hidden outline-none bg-transparent select-text"
+                      onFinishEdit={() => onStartEditing(null)}
                     />
                   ) : (
-                    <div style={getTextBoxStyles(layer)}>
-                      {layer.text}
-                    </div>
-                  )
-                ) : (
-                  <div
-                    style={{
-                      transform: `scale(${layer.scale})`,
-                      transformOrigin: 'center center',
-                    }}
-                  >
-                    <div
-                      ref={(el) => registerContent(el)}
-                    >
-                      <WidgetRenderer
-                        layer={layer as WidgetLayer}
-                        isEditing={isEditing}
-                        onUpdateWidgetData={(patch) =>
-                          onUpdateLayer(layer.id, patch, true)
-                        }
-                        onFinishEdit={() => onStartEditing(null)}
-                      />
-                    </div>
-                  </div>
-                )}
+                    <WidgetRenderer
+                      layer={layer}
+                      isEditing={isEditing}
+                      onUpdateWidgetData={(patch) => onUpdateLayer(layer.id, patch, true)}
+                      onFinishEdit={() => onStartEditing(null)}
+                    />
+                  )}
+                </div>
 
                 {/* Selection Bounding Box & Handles (Non-exportable) */}
                 {isSelected && (
                   <div
                     data-export-ignore="true"
-                    className="pointer-events-none absolute -inset-3 rounded-lg"
+                    className="pointer-events-none absolute inset-0"
                     style={{
-                      border: `${Math.max(2, 1.8 * handleInvScale)}px solid #FFFFFF`,
+                      outline: `${1.4 * handleInvScale}px solid #FFFFFF`,
                       boxShadow: `0 0 0 ${Math.max(1.5, 1.2 * handleInvScale)}px rgba(0,0,0,0.6)`,
                     }}
                   >
@@ -675,7 +619,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             height: `${24 * handleInvScale}px`,
                             borderWidth: `${Math.max(2, 1.6 * handleInvScale)}px`,
                           }}
-                          className="pointer-events-auto absolute left-1/2 -translate-x-1/2 flex items-center justify-center rounded-full bg-[#111113] border-white text-white shadow-md hover:scale-110 transition-transform cursor-grab active:cursor-grabbing"
+                          className="pointer-events-auto absolute left-1/2 -translate-x-1/2 flex touch-none items-center justify-center rounded-full bg-[#111113] border-white text-white shadow-md hover:scale-110 transition-transform cursor-grab active:cursor-grabbing"
                         >
                           <RotateCw size={12 * handleInvScale} strokeWidth={2.4} />
                         </button>
@@ -694,27 +638,31 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           </div>
                         )}
 
-                        {/* 4 Corner Resize Handles */}
-                        {(
-                          [
-                            { pos: '-top-1.5 -left-1.5', cursor: 'nwse-resize' },
-                            { pos: '-top-1.5 -right-1.5', cursor: 'nesw-resize' },
-                            { pos: '-bottom-1.5 -left-1.5', cursor: 'nesw-resize' },
-                            { pos: '-bottom-1.5 -right-1.5', cursor: 'nwse-resize' },
-                          ] as const
-                        ).map((corner, i) => (
-                          <div
-                            key={i}
-                            onPointerDown={(e) => startResize(e, layer)}
+                        {RESIZE_HANDLES.map((handle) => (
+                          <button
+                            key={handle.label}
+                            type="button"
+                            tabIndex={-1}
+                            aria-label={`Redimensionar pelo ${handle.label}`}
+                            onPointerDown={(e) => startResize(e, layer, handle)}
+                            className="pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center"
                             style={{
-                              width: `${11 * handleInvScale}px`,
-                              height: `${11 * handleInvScale}px`,
-                              borderWidth: `${Math.max(1.5, 1.6 * handleInvScale)}px`,
-                              cursor: corner.cursor,
-                              transform: 'translate(0, 0)',
+                              left: `${(handle.x + 1) * 50}%`,
+                              top: `${(handle.y + 1) * 50}%`,
+                              width: `min(${26 * handleInvScale}px, 48%)`,
+                              height: `min(${26 * handleInvScale}px, 48%)`,
+                              cursor: resizeCursor(handle, layer.rotation),
                             }}
-                            className={`pointer-events-auto absolute ${corner.pos} rounded-full bg-white border-[#09090B] shadow-md hover:scale-125 transition-transform`}
-                          />
+                          >
+                            <span
+                              className="max-h-full max-w-full rounded-full border-[#09090B] bg-white shadow-md"
+                              style={{
+                                width: (handle.x && handle.y ? 11 : 9) * handleInvScale,
+                                height: (handle.x && handle.y ? 11 : 9) * handleInvScale,
+                                borderWidth: 1.4 * handleInvScale,
+                              }}
+                            />
+                          </button>
                         ))}
                       </>
                     )}
