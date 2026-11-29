@@ -29,6 +29,7 @@ export interface BackgroundConfig {
   gradient: string;
   mediaUrl: string | null;
   mediaName: string | null;
+  localMediaId?: string;
   scale: number; // 1 to 2.5
   offsetX: number; // -50 to 50 (percent)
   offsetY: number; // -50 to 50 (percent)

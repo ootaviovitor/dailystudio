@@ -1,0 +1,215 @@
+import { openDB, type DBSchema } from 'idb';
+import { createInitialDocument } from '../data/presets.ts';
+import type { BackgroundConfig, DesignDocument, FavoriteLayer, SavedTemplate, SidebarTab } from '../types.ts';
+import { getEditorStorageKeys } from './editorStorage.ts';
+import {
+  favoriteSchema, isBuiltInMedia, montageDocument, montageTemplate, templateSchema,
+  type EditorSnapshot, type ItemChange,
+} from './workspaceModel.ts';
+
+export interface WorkspaceDraft {
+  id: string;
+  baseRevision: number;
+  document: DesignDocument;
+}
+
+export interface WorkspaceData {
+  generation: number;
+  section: SidebarTab;
+  document: DesignDocument;
+  revision: number;
+  draft?: WorkspaceDraft;
+  conflict?: { document: DesignDocument; revision: number };
+  favorites: FavoriteLayer[];
+  templates: SavedTemplate[];
+  pending: ItemChange[];
+}
+
+export interface LocalMedia {
+  file: Blob;
+  name: string | null;
+}
+
+interface EditorDatabase extends DBSchema {
+  workspace: { key: string; value: WorkspaceData };
+  media: { key: [string, string]; value: LocalMedia };
+}
+
+let database: ReturnType<typeof openDB<EditorDatabase>> | undefined;
+
+function editorDatabase() {
+  return database ??= openDB<EditorDatabase>('daily-studio-editor', 1, {
+    upgrade(db) {
+      db.createObjectStore('workspace');
+      db.createObjectStore('media');
+    },
+    terminated() {
+      database = undefined;
+    },
+  }).catch((error: unknown) => {
+    database = undefined;
+    throw error;
+  });
+}
+
+export async function readWorkspace(account: string) {
+  return (await editorDatabase()).get('workspace', account);
+}
+
+export async function readMedia(account: string, id: string) {
+  return (await editorDatabase()).get('media', [account, id]);
+}
+
+export async function writeMedia(account: string, id: string, media: LocalMedia) {
+  await (await editorDatabase()).put('media', media, [account, id]);
+}
+
+function readLegacy(key: string): unknown {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+async function importDocument(account: string, value: unknown, mediaId: string) {
+  if (!value || typeof value !== 'object') return null;
+  const doc = value as DesignDocument;
+  const bg = doc.background;
+  if (!bg || !Array.isArray(doc.layers)) return null;
+  let document = doc;
+  if ((bg.type === 'image' || bg.type === 'video') && !isBuiltInMedia(bg.mediaUrl)) {
+    const background: BackgroundConfig = {
+      ...bg, localMediaId: mediaId, mediaUrl: null, mediaName: null,
+    };
+    let file: Blob | undefined;
+    if (bg.mediaUrl?.startsWith('data:') || bg.mediaUrl?.startsWith('blob:')) {
+      try {
+        const response = await fetch(bg.mediaUrl);
+        if (response.ok) file = await response.blob();
+      } catch {
+        // An old object URL may have expired. Keep the slot so it can be attached again.
+      }
+    }
+    if (file?.size) await writeMedia(account, mediaId, { file, name: bg.mediaName });
+    document = { ...doc, background };
+  }
+  try {
+    return montageDocument(document);
+  } catch {
+    return null;
+  }
+}
+
+export async function loadWorkspace(account: string): Promise<WorkspaceData> {
+  const saved = await readWorkspace(account);
+  if (saved) return saved;
+  const keys = getEditorStorageKeys(account);
+  const initial = createInitialDocument();
+  const document = await importDocument(account, readLegacy(keys.document), crypto.randomUUID()) ?? initial;
+  const favorites: FavoriteLayer[] = [];
+  const templates: SavedTemplate[] = [];
+  const oldFavorites = readLegacy(keys.favorites);
+  if (Array.isArray(oldFavorites)) {
+    for (const favorite of oldFavorites) {
+      const parsed = favoriteSchema.safeParse(favorite);
+      if (parsed.success) favorites.push(parsed.data);
+    }
+  }
+  const oldTemplates = readLegacy(keys.templates);
+  if (Array.isArray(oldTemplates)) {
+    for (const template of oldTemplates) {
+      if (typeof template?.id !== 'string' || !/^[\w-]{1,110}$/.test(template.id)) continue;
+      const templateDocument = await importDocument(account, template.document, 'legacy-' + template.id);
+      const parsed = templateSchema.safeParse({ ...template, document: templateDocument });
+      if (parsed.success) templates.push(parsed.data);
+    }
+  }
+  const data: WorkspaceData = {
+    generation: 0, section: 'media', document, revision: 0, favorites, templates,
+    pending: [
+      ...favorites.slice().reverse().map((value): ItemChange => ({ kind: 'favorite', id: value.id, value })),
+      ...templates.slice().reverse().map((value): ItemChange => ({ kind: 'template', id: value.id, value })),
+    ],
+  };
+  if (!sameDocument(document, montageDocument(initial))) {
+    data.draft = { id: crypto.randomUUID(), baseRevision: 0, document };
+  }
+  const tx = (await editorDatabase()).transaction('workspace', 'readwrite');
+  const existing = await tx.store.get(account);
+  if (!existing) await tx.store.put(data, account);
+  await tx.done;
+  return existing ?? data;
+}
+
+export async function updateWorkspace(account: string, edit: (previous: WorkspaceData) => WorkspaceData) {
+  const tx = (await editorDatabase()).transaction('workspace', 'readwrite');
+  const previous = await tx.store.get(account);
+  if (!previous) throw new Error('Workspace is not initialized');
+  const updated = edit(previous);
+  const next = updated === previous ? previous : { ...updated, generation: previous.generation + 1 };
+  if (next !== previous) await tx.store.put(next, account);
+  await tx.done;
+  return next;
+}
+
+export function sameDocument(left: DesignDocument, right: DesignDocument) {
+  // JSONB may reorder keys. The schema normalizes key order before comparison.
+  return JSON.stringify(montageDocument(left)) === JSON.stringify(montageDocument(right));
+}
+
+export function applyItem(data: WorkspaceData, change: ItemChange): WorkspaceData {
+  if (change.kind === 'favorite') {
+    const rest = data.favorites.filter(({ id }) => id !== change.id);
+    return { ...data, favorites: change.value ? [change.value, ...rest] : rest };
+  }
+  const rest = data.templates.filter(({ id }) => id !== change.id);
+  return { ...data, templates: change.value ? [change.value, ...rest] : rest };
+}
+
+export function queueItem(data: WorkspaceData, change: ItemChange): WorkspaceData {
+  const pending = data.pending.filter((item) => item.kind !== change.kind || item.id !== change.id);
+  return { ...applyItem(data, change), pending: [...pending, change] };
+}
+
+export function receiveSnapshot(
+  current: WorkspaceData,
+  remote: EditorSnapshot,
+  sent: { draft?: WorkspaceDraft; items: ItemChange[] },
+): WorkspaceData {
+  const pending = current.pending.filter((item) => !sent.items.some((entry) =>
+    entry.kind === item.kind && entry.id === item.id && (entry.value === null) === (item.value === null)
+  ));
+  let next: WorkspaceData = { ...current, pending, favorites: remote.favorites, templates: remote.templates };
+  for (const change of pending) next = applyItem(next, change);
+
+  if (remote.revision < current.revision) return current;
+  if (!current.draft) {
+    return {
+      ...next,
+      document: remote.document ?? current.document,
+      revision: remote.revision,
+      conflict: undefined,
+    };
+  }
+  if (remote.documentMutation === current.draft.id || (remote.document && sameDocument(current.draft.document, remote.document))) {
+    return { ...next, revision: remote.revision, draft: undefined, conflict: undefined };
+  }
+  if (sent.draft && remote.documentMutation === sent.draft.id && !current.conflict
+    && current.draft.baseRevision === sent.draft.baseRevision) {
+    return {
+      ...next, revision: remote.revision,
+      draft: { ...current.draft, baseRevision: remote.revision },
+    };
+  }
+  return {
+    ...next, revision: remote.revision,
+    conflict: current.draft.baseRevision !== remote.revision && remote.document
+      ? { document: remote.document, revision: remote.revision }
+      : undefined,
+  };
+}
+
+export function queueTemplate(data: WorkspaceData, template: SavedTemplate): WorkspaceData {
+  return queueItem(data, { kind: 'template', id: template.id, value: montageTemplate(template) });
+}

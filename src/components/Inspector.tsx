@@ -52,7 +52,7 @@ interface InspectorProps {
   doc: DesignDocument;
   selectedLayer: Layer | null;
   selectedWidth?: LayerWidth;
-  onSaveFavorite: (layer: Layer) => boolean;
+  onSaveFavorite: (layer: Layer) => Promise<boolean>;
   onSelectLayer: (id: string | null) => void;
   onUpdateBackground: (patch: Partial<BackgroundConfig>, recordHistory?: boolean) => void;
   onUpdateLayer: (id: string, patch: Partial<Layer>, recordHistory?: boolean) => void;
@@ -1053,13 +1053,17 @@ function WidthControl({ layer, width, onUpdate }: {
   );
 }
 
-function SaveFavoriteButton({ onSave }: { onSave: () => boolean }) {
-  const [result, setResult] = useState<'saved' | 'error' | null>(null);
+function SaveFavoriteButton({ onSave }: { onSave: () => Promise<boolean> }) {
+  const [result, setResult] = useState<'saving' | 'saved' | 'error' | null>(null);
   return (
     <div className="space-y-1">
       <button
         type="button"
-        onClick={() => setResult(onSave() ? 'saved' : 'error')}
+        disabled={result === 'saving'}
+        onClick={async () => {
+          setResult('saving');
+          setResult(await onSave() ? 'saved' : 'error');
+        }}
         className="flex items-center gap-1.5 rounded-md px-1 py-1 text-[11px] font-medium text-[#D4D4D8] hover:bg-[#27272A] hover:text-white"
       >
         <Star size={13} /> Salvar nos favoritos

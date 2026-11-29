@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackgroundConfig,
   CANVAS_HEIGHT,
@@ -7,61 +7,22 @@ import {
   FavoriteLayer,
   Layer,
   SavedTemplate,
-  SidebarTab,
   TextStylePreset,
   WidgetType,
   ZoomMode,
 } from '../types';
 import {
   createId,
-  createInitialDocument,
   createTextLayer,
   createWidgetLayer,
 } from '../data/presets';
-import { getEditorStorageKeys } from './editorStorage';
+import { sameDocument } from './workspaceData';
+import type { WorkspaceController } from './useWorkspace';
 
 const MAX_HISTORY = 50;
 
 function cloneDoc(doc: DesignDocument): DesignDocument {
   return JSON.parse(JSON.stringify(doc)) as DesignDocument;
-}
-
-function loadDocFromStorage(key: string): DesignDocument | null {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.layers)) {
-      return parsed as DesignDocument;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function loadCustomTemplates(key: string): SavedTemplate[] {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed as SavedTemplate[];
-    }
-    return [];
-  } catch {
-    return [];
-  }
-}
-
-function loadFavorites(key: string): FavoriteLayer[] {
-  try {
-    const raw = window.localStorage.getItem(key);
-    const favorites = raw ? JSON.parse(raw) : [];
-    return Array.isArray(favorites) ? favorites : [];
-  } catch {
-    return [];
-  }
 }
 
 export interface HistoryState {
@@ -70,42 +31,51 @@ export interface HistoryState {
   future: DesignDocument[];
 }
 
-export function useEditorStore(userId: string) {
-  const [storageKeys] = useState(() => getEditorStorageKeys(userId));
-  const [history, setHistory] = useState<HistoryState>(() => {
-    const saved = loadDocFromStorage(storageKeys.document);
-    return {
-      past: [],
-      present: saved ?? createInitialDocument(),
-      future: [],
-    };
-  });
+export function useEditorStore(workspace: WorkspaceController) {
+  const [history, setHistory] = useState<HistoryState>(() => ({
+    past: [], present: workspace.data.document, future: [],
+  }));
+  const currentHistory = useRef(history);
+  const pendingSaves = useRef(0);
+  const baseRevision = useRef(workspace.data.revision);
+  const unsaved = useRef<{ document: DesignDocument; basedOn: DesignDocument; revision: number } | undefined>(undefined);
 
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [zoomMode, setZoomMode] = useState<ZoomMode>('fit');
   const [showSafeArea, setShowSafeArea] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<SidebarTab>('media');
-  const [customTemplates, setCustomTemplates] = useState<SavedTemplate[]>(() =>
-    loadCustomTemplates(storageKeys.templates)
-  );
-  const [favorites, setFavorites] = useState(() => loadFavorites(storageKeys.favorites));
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(storageKeys.templates, JSON.stringify(customTemplates));
-    } catch {
-      // Ignore storage quota issues for large data URLs
-    }
-  }, [customTemplates, storageKeys]);
+    if (pendingSaves.current || unsaved.current) return;
+    baseRevision.current = workspace.data.revision;
+    if (sameDocument(currentHistory.current.present, workspace.data.document)) return;
+    const next: HistoryState = { past: [], present: workspace.data.document, future: [] };
+    currentHistory.current = next;
+    setHistory(next);
+    setSelectedLayerId(null);
+    setEditingLayerId(null);
+  }, [workspace.data.document, workspace.data.revision, workspace.localWrites]);
 
-  useEffect(() => {
+  const saveDocument = workspace.saveDocument;
+  const persist = useCallback(async (document: DesignDocument, basedOn: DesignDocument, revision = baseRevision.current) => {
+    pendingSaves.current++;
     try {
-      window.localStorage.setItem(storageKeys.document, JSON.stringify(history.present));
-    } catch {
-      // Ignore storage quota issues
+      const saved = await saveDocument(document, basedOn, revision);
+      if (currentHistory.current.present === document) unsaved.current = saved ? undefined : { document, basedOn, revision };
+      return saved;
+    } finally {
+      pendingSaves.current--;
     }
-  }, [history.present, storageKeys]);
+  }, [saveDocument]);
+
+  const changeHistory = useCallback((update: (history: HistoryState) => HistoryState) => {
+    const previous = currentHistory.current;
+    const next = update(previous);
+    if (next === previous) return;
+    currentHistory.current = next;
+    setHistory(next);
+    if (next.present !== previous.present) void persist(next.present, unsaved.current?.basedOn ?? previous.present);
+  }, [persist]);
 
   const doc = history.present;
   const canUndo = history.past.length > 0;
@@ -116,17 +86,17 @@ export function useEditorStore(userId: string) {
 
   /** Push a specific pre-change document snapshot onto the undo stack */
   const recordSnapshot = useCallback((snapshot: DesignDocument) => {
-    setHistory((prev) => ({
+    changeHistory((prev) => ({
       past: [...prev.past.slice(-(MAX_HISTORY - 1)), cloneDoc(snapshot)],
       present: prev.present,
       future: [],
     }));
-  }, []);
+  }, [changeHistory]);
 
   /** Mutate the document, optionally pushing previous present onto history */
   const updateDocument = useCallback(
     (updater: (current: DesignDocument) => DesignDocument, recordHistory = true) => {
-      setHistory((prev) => {
+      changeHistory((prev) => {
         const next = updater(prev.present);
         if (next === prev.present) return prev;
         if (!recordHistory) {
@@ -142,11 +112,11 @@ export function useEditorStore(userId: string) {
         };
       });
     },
-    []
+    [changeHistory]
   );
 
   const undo = useCallback(() => {
-    setHistory((prev) => {
+    changeHistory((prev) => {
       if (prev.past.length === 0) return prev;
       const previous = prev.past[prev.past.length - 1];
       const nextPast = prev.past.slice(0, -1);
@@ -157,10 +127,10 @@ export function useEditorStore(userId: string) {
       };
     });
     setEditingLayerId(null);
-  }, []);
+  }, [changeHistory]);
 
   const redo = useCallback(() => {
-    setHistory((prev) => {
+    changeHistory((prev) => {
       if (prev.future.length === 0) return prev;
       const next = prev.future[0];
       const nextFuture = prev.future.slice(1);
@@ -171,7 +141,7 @@ export function useEditorStore(userId: string) {
       };
     });
     setEditingLayerId(null);
-  }, []);
+  }, [changeHistory]);
 
   const setProjectName = useCallback(
     (projectName: string) => {
@@ -185,7 +155,11 @@ export function useEditorStore(userId: string) {
       updateDocument(
         (d) => ({
           ...d,
-          background: { ...d.background, ...patch },
+          background: {
+            ...d.background,
+            ...(patch.mediaUrl || patch.type === 'solid' || patch.type === 'gradient' ? { localMediaId: undefined } : {}),
+            ...patch,
+          },
         }),
         recordHistory
       );
@@ -353,45 +327,21 @@ export function useEditorStore(userId: string) {
     (name: string) => {
       const cleanName = name.trim() || doc.projectName || 'Meu Template';
       const cloned = cloneDoc(doc);
-      // Local blob video URLs do not survive reloads; convert to dark gradient fallback if blob video
-      if (cloned.background.type === 'video' && cloned.background.mediaUrl?.startsWith('blob:')) {
-        cloned.background.type = 'gradient';
-        cloned.background.mediaUrl = null;
-        cloned.background.mediaName = null;
-      }
       const newTemplate: SavedTemplate = {
         id: createId('tpl'),
         name: cleanName,
-        subtitle: `${cloned.layers.length} camadas · Salvo localmente`,
+        subtitle: `${cloned.layers.length} camadas`,
         document: cloned,
         createdAt: Date.now(),
       };
-      setCustomTemplates((prev) => [newTemplate, ...prev]);
-      return newTemplate;
+      return workspace.saveTemplate(newTemplate);
     },
-    [doc]
+    [doc, workspace.saveTemplate]
   );
 
-  const deleteCustomTemplate = useCallback((id: string) => {
-    setCustomTemplates((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  const persistFavorites = (next: FavoriteLayer[]) => {
-    try {
-      window.localStorage.setItem(storageKeys.favorites, JSON.stringify(next));
-      setFavorites(next);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  const saveFavorite = (layer: Layer) => persistFavorites([
-    { id: createId('fav'), layer: structuredClone(layer) },
-    ...favorites,
-  ]);
-
-  const removeFavorite = (id: string) => persistFavorites(favorites.filter((favorite) => favorite.id !== id));
+  const saveFavorite = (layer: Layer) => workspace.saveFavorite({
+    id: createId('fav'), layer: structuredClone(layer),
+  });
 
   const insertFavorite = (favorite: FavoriteLayer) => {
     const layer = {
@@ -423,8 +373,8 @@ export function useEditorStore(userId: string) {
     setZoomMode,
     showSafeArea,
     setShowSafeArea,
-    activeTab,
-    setActiveTab,
+    activeTab: workspace.data.section,
+    setActiveTab: workspace.changeSection,
     setProjectName,
     updateBackground,
     addTextLayer,
@@ -437,12 +387,16 @@ export function useEditorStore(userId: string) {
     toggleLayerLock,
     nudgeLayer,
     applyTemplate,
-    customTemplates,
+    customTemplates: workspace.data.templates,
     saveCurrentAsTemplate,
-    deleteCustomTemplate,
-    favorites,
+    deleteCustomTemplate: workspace.removeTemplate,
+    favorites: workspace.data.favorites,
     saveFavorite,
-    removeFavorite,
+    removeFavorite: workspace.removeFavorite,
     insertFavorite,
+    retryDocument: () => {
+      const failed = unsaved.current;
+      if (failed) void persist(failed.document, failed.basedOn, failed.revision);
+    },
   };
 }

@@ -1,4 +1,4 @@
-import {
+import type {
   DesignDocument,
   FontFamilyName,
   SavedTemplate,
@@ -6,7 +6,7 @@ import {
   TextStylePreset,
   WidgetLayer,
   WidgetType,
-} from '../types';
+} from '../types.ts';
 
 export const FONT_FAMILIES: { name: FontFamilyName; label: string; category: string }[] = [
   { name: 'Inter', label: 'Inter', category: 'Moderna' },

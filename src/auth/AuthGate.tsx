@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { canImportLegacyEditorData, claimLegacyEditorData, declineLegacyEditorData } from '../store/editorStorage';
 import { AuthForms } from './AuthForms';
 import { AuthErrorMessage, AuthScreen, primaryButton, textButton } from './AuthScreen';
@@ -7,7 +7,34 @@ import { getAuthFailure } from './errors';
 
 const Editor = lazy(() => import('../App'));
 
-function AccountWorkspace({ userId, signOut }: { userId: string; signOut: () => Promise<void> }) {
+const OFFLINE_ACCOUNT = 'daily-studio-offline-account';
+const PENDING_SIGN_OUT = 'daily-studio-pending-sign-out';
+type OfflineAccount = { userId: string; expiresAt: number };
+
+function readOfflineAccount(): OfflineAccount | null {
+  try {
+    const account = JSON.parse(localStorage.getItem(OFFLINE_ACCOUNT) ?? 'null');
+    return typeof account?.userId === 'string' && Number.isFinite(account.expiresAt) && account.expiresAt > Date.now()
+      ? account : null;
+  } catch {
+    return null;
+  }
+}
+
+function pendingSignOut() {
+  try {
+    return localStorage.getItem(PENDING_SIGN_OUT) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function AccountWorkspace({ userId, signOut, offline, canSync }: {
+  userId: string;
+  signOut: () => Promise<void>;
+  offline: boolean;
+  canSync: boolean;
+}) {
   const [offerImport, setOfferImport] = useState(() => canImportLegacyEditorData(userId));
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string>();
@@ -70,7 +97,7 @@ function AccountWorkspace({ userId, signOut }: { userId: string; signOut: () => 
 
   return (
     <Suspense fallback={<AuthScreen title="Daily Studio"><p role="status" className="text-sm text-zinc-400">Abrindo editor…</p></AuthScreen>}>
-      <Editor userId={userId} onSignOut={leave} signingOut={signingOut} signOutError={signOutError} />
+      <Editor userId={userId} offline={offline} canSync={canSync} onSignOut={leave} signingOut={signingOut} signOutError={signOutError} />
     </Suspense>
   );
 }
@@ -78,18 +105,103 @@ function AccountWorkspace({ userId, signOut }: { userId: string; signOut: () => 
 export function AuthGate() {
   const session = authClient.useSession();
   const user = session.data?.user;
+  const expiry = new Date(session.data?.session?.expiresAt ?? 0).getTime();
+  const verifiedId = user?.emailVerified === true && session.data?.session && expiry > Date.now() ? user.id : undefined;
   const [lastCheck, setLastCheck] = useState<'initial' | 'ready' | 'error'>('initial');
+  const [connected, setConnected] = useState(navigator.onLine);
+  const [permission, setPermission] = useState(readOfflineAccount);
+  const [signedOut, setSignedOut] = useState(pendingSignOut);
+  const [finishingSignOut, setFinishingSignOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
   const sessionError = session.error && getAuthFailure(session.error).status !== 401;
+  const failureCode = getAuthFailure(session.error).code;
+  const offline = !connected || session.error instanceof TypeError || failureCode?.startsWith('NETWORK_') === true;
 
   if (!session.isPending && !session.isRefetching) {
     const check = sessionError ? 'error' : 'ready';
     if (check !== lastCheck) setLastCheck(check);
   }
 
+  const refetch = session.refetch;
+  useEffect(() => {
+    const onOnline = () => {
+      setConnected(true);
+      void refetch();
+    };
+    const onOffline = () => setConnected(false);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === OFFLINE_ACCOUNT) setPermission(readOfflineAccount());
+      if (event.key === PENDING_SIGN_OUT) setSignedOut(pendingSignOut());
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [refetch]);
+
+  useEffect(() => {
+    if (signedOut || offline || sessionError || session.isPending || session.isRefetching) return;
+    const next = verifiedId ? { userId: verifiedId, expiresAt: expiry } : null;
+    try {
+      if (next) localStorage.setItem(OFFLINE_ACCOUNT, JSON.stringify(next));
+      else localStorage.removeItem(OFFLINE_ACCOUNT);
+    } catch {
+      // The in-memory session still works when browser storage is unavailable.
+    }
+    setPermission(next);
+  }, [signedOut, offline, sessionError, session.isPending, session.isRefetching, verifiedId, expiry]);
+
+  useEffect(() => {
+    if (!permission) return;
+    const timer = setTimeout(() => setPermission(null), Math.min(2147483647, Math.max(0, permission.expiresAt - Date.now())));
+    return () => clearTimeout(timer);
+  }, [permission]);
+
+  useEffect(() => {
+    if (!signedOut || !connected) return;
+    let stopped = false;
+    const finish = async () => {
+      setFinishingSignOut(true);
+      try {
+        const result = await authClient.signOut();
+        if (result.error) throw result.error;
+        await refetch();
+        if (stopped) return;
+        localStorage.removeItem(PENDING_SIGN_OUT);
+        setSignedOut(false);
+        setSignOutFailed(false);
+      } catch {
+        if (!stopped) setSignOutFailed(true);
+      } finally {
+        if (!stopped) setFinishingSignOut(false);
+      }
+    };
+    void finish();
+    return () => { stopped = true; };
+  }, [signedOut, connected, refetch]);
+
   async function signOut() {
-    const result = await authClient.signOut();
-    if (result.error) throw result.error;
-    await session.refetch();
+    localStorage.setItem(PENDING_SIGN_OUT, '1');
+    localStorage.removeItem(OFFLINE_ACCOUNT);
+    setPermission(null);
+    setSignedOut(true);
+  }
+
+  if (signedOut || (offline && !permission)) {
+    return (
+      <AuthScreen title={signedOut ? 'Sessão encerrada neste navegador' : 'Conecte-se para entrar'}
+        description={finishingSignOut ? 'Encerrando a sessão no servidor…' : 'O acesso ao editor requer uma sessão válida.'}>
+        {signOutFailed && <button type="button" className={primaryButton} onClick={() => window.location.reload()}>Tentar novamente</button>}
+      </AuthScreen>
+    );
+  }
+
+  if (offline && permission && permission.expiresAt > Date.now()) {
+    return <AccountWorkspace key={permission.userId} userId={permission.userId} signOut={signOut} offline canSync={false} />;
   }
 
   if (sessionError || (lastCheck === 'error' && session.isRefetching)) {
@@ -109,9 +221,9 @@ export function AuthGate() {
     return <AuthScreen title="Daily Studio"><p role="status" className="text-sm text-zinc-400">Verificando sessão…</p></AuthScreen>;
   }
 
-  if (!session.data?.session || !user?.emailVerified) {
+  if (!verifiedId) {
     return <AuthForms unverifiedEmail={user?.email} onSessionChange={session.refetch} />;
   }
 
-  return <AccountWorkspace key={user.id} userId={user.id} signOut={signOut} />;
+  return <AccountWorkspace key={verifiedId} userId={verifiedId} signOut={signOut} offline={false} canSync={!session.isRefetching} />;
 }

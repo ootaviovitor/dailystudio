@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditorStore } from './store/useEditorStore';
+import { useWorkspace, type WorkspaceController } from './store/useWorkspace';
+import { readMedia, writeMedia } from './store/workspaceData';
+import { AuthScreen, primaryButton } from './auth/AuthScreen';
 import { Topbar } from './components/Topbar';
 import { Sidebar } from './components/Sidebar';
 import { CanvasStage } from './components/CanvasStage';
@@ -29,16 +32,84 @@ const INITIAL_EXPORT_STATE: ExportProgressState = {
   error: null,
 };
 
-export default function App({ userId, onSignOut, signingOut, signOutError }: {
+type AppProps = {
   userId: string;
+  offline: boolean;
+  canSync: boolean;
   onSignOut: () => Promise<void>;
   signingOut: boolean;
   signOutError?: string;
+};
+
+export default function App(props: AppProps) {
+  const workspace = useWorkspace(props.userId, props.canSync && !props.offline);
+  if (!workspace.data) {
+    return (
+      <AuthScreen title={workspace.storageError ? 'Armazenamento local indisponível' : 'Abrindo editor…'}>
+        {workspace.storageError && <button type="button" className={primaryButton} onClick={workspace.retryLoad}>Tentar novamente</button>}
+      </AuthScreen>
+    );
+  }
+  return <WorkspaceEditor {...props} workspace={{ ...workspace, data: workspace.data }} />;
+}
+
+function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, signOutError, workspace }: AppProps & {
+  workspace: WorkspaceController;
 }) {
-  const store = useEditorStore(userId);
+  const store = useEditorStore(workspace);
   const artboardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
+  const reattachInput = useRef<HTMLInputElement>(null);
+  const [mediaError, setMediaError] = useState(false);
+  const [mediaVersion, setMediaVersion] = useState(0);
+  const [attachment, setAttachment] = useState<{ id: string; url: string; name: string | null }>();
+
+  const storedBackground = store.doc.background;
+  const localMediaId = storedBackground.localMediaId;
+  useEffect(() => {
+    if (!localMediaId) return;
+    let stopped = false;
+    let objectUrl: string | undefined;
+    void readMedia(userId, localMediaId).then((media) => {
+      if (stopped) return;
+      if (media) {
+        objectUrl = URL.createObjectURL(media.file);
+        setAttachment({ id: localMediaId, url: objectUrl, name: media.name });
+      } else {
+        setAttachment(undefined);
+      }
+    }).catch(() => { if (!stopped) setMediaError(true); });
+    return () => {
+      stopped = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [userId, localMediaId, mediaVersion]);
+
+  const activeAttachment = attachment?.id === localMediaId ? attachment : undefined;
+  const background = activeAttachment
+    ? { ...storedBackground, mediaUrl: activeAttachment.url, mediaName: activeAttachment.name }
+    : storedBackground;
+  const missingMedia = !!localMediaId && !activeAttachment;
+  const document = { ...store.doc, background };
+
+  async function selectMedia(file: File, type: 'image' | 'video', reattach = false) {
+    setMediaError(false);
+    const id = reattach && missingMedia && storedBackground.type === type ? localMediaId! : crypto.randomUUID();
+    try {
+      await writeMedia(userId, id, { file, name: file.name });
+      if (reattach && id === localMediaId) {
+        setMediaVersion((version) => version + 1);
+      } else {
+        store.updateBackground({
+          type, localMediaId: id, mediaUrl: null, mediaName: null,
+          scale: 1, offsetX: 0, offsetY: 0, overlayOpacity: 0.25,
+        });
+      }
+    } catch {
+      setMediaError(true);
+    }
+  }
 
   const [effectiveScale, setEffectiveScale] = useState(0.38);
   const [selectedWidth, setSelectedWidth] = useState<LayerWidth | null>(null);
@@ -53,7 +124,7 @@ export default function App({ userId, onSignOut, signingOut, signOutError }: {
   );
 
   const hasVideoBackground =
-    store.doc.background.type === 'video' && Boolean(store.doc.background.mediaUrl);
+    background.type === 'video' && Boolean(background.mediaUrl);
 
   useEffect(() => () => exportAbortRef.current?.abort(), []);
 
@@ -136,6 +207,11 @@ export default function App({ userId, onSignOut, signingOut, signOutError }: {
 
   const handleExportPng = useCallback(async () => {
     if (!artboardRef.current) return;
+    if (missingMedia) {
+      void store.setActiveTab('media');
+      setExportState({ ...INITIAL_EXPORT_STATE, active: true, error: 'Selecione a mídia original ou escolha outro fundo antes de exportar.' });
+      return;
+    }
     const controller = new AbortController();
     exportAbortRef.current = controller;
     store.setEditingLayerId(null);
@@ -152,7 +228,7 @@ export default function App({ userId, onSignOut, signingOut, signOutError }: {
     try {
       await exportStageAsPng(
         artboardRef.current,
-        store.doc.background,
+        background,
         videoRef.current,
         controller.signal
       );
@@ -177,7 +253,7 @@ export default function App({ userId, onSignOut, signingOut, signOutError }: {
     } finally {
       exportAbortRef.current = null;
     }
-  }, [store]);
+  }, [store, background, missingMedia]);
 
   const handleExportVideo = useCallback(async () => {
     if (!artboardRef.current || !videoRef.current || !hasVideoBackground) return;
@@ -200,7 +276,7 @@ export default function App({ userId, onSignOut, signingOut, signOutError }: {
       await exportStageAsVideo({
         artboardEl: artboardRef.current,
         videoEl: videoRef.current,
-        background: store.doc.background,
+        background,
         signal: controller.signal,
         onProgress: (progress, statusText) => {
           setExportState((prev) => ({
@@ -225,7 +301,7 @@ export default function App({ userId, onSignOut, signingOut, signOutError }: {
     } finally {
       exportAbortRef.current = null;
     }
-  }, [hasVideoBackground, store]);
+  }, [hasVideoBackground, store, background]);
 
   const handleCancelExport = useCallback(() => {
     exportAbortRef.current?.abort();
@@ -259,12 +335,48 @@ export default function App({ userId, onSignOut, signingOut, signOutError }: {
         signOutError={signOutError}
       />
 
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-800 bg-[#111113] px-4 py-1.5 text-xs text-zinc-300">
+        <span role="status">
+          {workspace.storageError ? 'Falha no salvamento neste navegador'
+          : workspace.localWrites ? 'Salvando neste navegador…'
+            : offline ? 'Sem conexão · Salvo neste navegador'
+              : workspace.syncError ? 'Salvo neste navegador · Sincronização pendente'
+                : workspace.hasSynced && !workspace.data.draft && !workspace.data.pending.length ? 'Sincronizado'
+                  : 'Salvo neste navegador'}
+        </span>
+        {workspace.storageError && <button type="button" className="underline underline-offset-4" onClick={store.retryDocument}>Tentar salvar o rascunho novamente</button>}
+        {mediaError && <span role="alert" className="text-red-300">Não foi possível guardar a mídia neste navegador.</span>}
+        {missingMedia && (
+          <>
+            <span>Fundo disponível no navegador de origem.</span>
+            <input ref={reattachInput} type="file" className="hidden"
+              accept={storedBackground.type === 'video' ? 'video/mp4,video/webm,video/quicktime,.mov' : 'image/jpeg,image/png,image/webp'}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file) void selectMedia(file, storedBackground.type === 'video' ? 'video' : 'image', true);
+                event.currentTarget.value = '';
+              }} />
+            <button type="button" className="underline underline-offset-4" onClick={() => reattachInput.current?.click()}>Selecionar mídia</button>
+          </>
+        )}
+        {workspace.data.conflict && (
+          <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-amber-200">
+            <span role="status">Há outra edição na sua conta. Seu rascunho está salvo neste navegador.</span>
+            <button type="button" disabled={!canSync || workspace.choosingVersion} className="underline underline-offset-4 disabled:opacity-50"
+              onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, false)}>Usar a versão da conta</button>
+            <button type="button" disabled={!canSync || workspace.choosingVersion} className="underline underline-offset-4 disabled:opacity-50"
+              onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, true)}>Usar minha edição</button>
+          </div>
+        )}
+      </div>
+
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <Sidebar
           activeTab={store.activeTab}
           onChangeTab={store.setActiveTab}
-          background={store.doc.background}
+          background={background}
           onUpdateBackground={store.updateBackground}
+          onSelectMedia={selectMedia}
           onAddText={store.addTextLayer}
           onAddWidget={store.addWidgetLayer}
           onApplyTemplate={store.applyTemplate}
@@ -277,7 +389,7 @@ export default function App({ userId, onSignOut, signingOut, signOutError }: {
         />
 
         <CanvasStage
-          doc={store.doc}
+          doc={document}
           selectedLayerId={store.selectedLayerId}
           editingLayerId={store.editingLayerId}
           zoomMode={store.zoomMode}
@@ -294,7 +406,7 @@ export default function App({ userId, onSignOut, signingOut, signOutError }: {
         />
 
         <Inspector
-          doc={store.doc}
+          doc={document}
           selectedLayer={store.selectedLayer}
           selectedWidth={selectedWidth?.id === store.selectedLayerId ? selectedWidth : undefined}
           onSaveFavorite={store.saveFavorite}

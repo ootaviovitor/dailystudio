@@ -53,7 +53,6 @@ async function captureTransparentOverlayPng(artboardEl: HTMLElement): Promise<st
     width: CANVAS_WIDTH,
     height: CANVAS_HEIGHT,
     pixelRatio: 1,
-    cacheBust: true,
     backgroundColor: 'transparent',
     style: {
       transform: 'scale(1)',
@@ -104,7 +103,6 @@ export async function exportStageAsPng(
     width: CANVAS_WIDTH,
     height: CANVAS_HEIGHT,
     pixelRatio: 1,
-    cacheBust: true,
     style: {
       transform: 'scale(1)',
       transformOrigin: 'top left',

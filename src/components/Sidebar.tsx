@@ -38,15 +38,16 @@ interface SidebarProps {
   onChangeTab: (tab: SidebarTab) => void;
   background: BackgroundConfig;
   onUpdateBackground: (patch: Partial<BackgroundConfig>, recordHistory?: boolean) => void;
+  onSelectMedia: (file: File, type: 'image' | 'video') => Promise<void>;
   onAddText: (preset: TextStylePreset) => void;
   onAddWidget: (widgetType: WidgetType) => void;
   onApplyTemplate: (doc: DesignDocument) => void;
   customTemplates: SavedTemplate[];
-  onSaveTemplate: (name: string) => void;
+  onSaveTemplate: (name: string) => Promise<boolean>;
   onDeleteTemplate: (id: string) => void;
   favorites: FavoriteLayer[];
   onInsertFavorite: (favorite: FavoriteLayer) => void;
-  onRemoveFavorite: (id: string) => boolean;
+  onRemoveFavorite: (id: string) => Promise<boolean>;
 }
 
 const RAIL_TABS: { id: SidebarTab; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
@@ -62,6 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onChangeTab,
   background,
   onUpdateBackground,
+  onSelectMedia,
   onAddText,
   onAddWidget,
   onApplyTemplate,
@@ -77,40 +79,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [templateName, setTemplateName] = useState('');
   const [savedFeedback, setSavedFeedback] = useState(false);
 
-  const handleImageFile = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onUpdateBackground({
-          type: 'image',
-          mediaUrl: reader.result,
-          mediaName: file.name,
-          scale: 1,
-          offsetX: 0,
-          offsetY: 0,
-          overlayOpacity: 0.28,
-        });
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleVideoFile = (file: File) => {
-    const objectUrl = URL.createObjectURL(file);
-    onUpdateBackground({
-      type: 'video',
-      mediaUrl: objectUrl,
-      mediaName: file.name,
-      scale: 1,
-      offsetX: 0,
-      offsetY: 0,
-      overlayOpacity: 0.25,
-    });
-  };
-
-  const handleSaveTemplateSubmit = (e: React.FormEvent) => {
+  const handleSaveTemplateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSaveTemplate(templateName);
+    if (!await onSaveTemplate(templateName)) return;
     setTemplateName('');
     setSavedFeedback(true);
     window.setTimeout(() => setSavedFeedback(false), 1800);
@@ -130,6 +101,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               key={tab.id}
               type="button"
+              aria-pressed={isActive}
               onClick={() => onChangeTab(tab.id)}
               className={`w-[54px] py-2.5 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
                 isActive
@@ -167,7 +139,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) handleImageFile(file);
+                  if (file) void onSelectMedia(file, 'image');
                   e.target.value = '';
                 }}
               />
@@ -178,7 +150,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) handleVideoFile(file);
+                  if (file) void onSelectMedia(file, 'video');
                   e.target.value = '';
                 }}
               />
@@ -186,7 +158,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {/* Upload Controls */}
               <div className="space-y-2.5">
                 <div className="text-[11px] font-medium text-[#8E8E93]">
-                  Enviar arquivo do computador
+                  Selecionar arquivo do computador
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -702,7 +674,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 function FavoritesList({ favorites, onInsert, onRemove }: {
   favorites: FavoriteLayer[];
   onInsert: (favorite: FavoriteLayer) => void;
-  onRemove: (id: string) => boolean;
+  onRemove: (id: string) => Promise<boolean>;
 }) {
   const [removeFailed, setRemoveFailed] = useState(false);
 
@@ -739,7 +711,7 @@ function FavoritesList({ favorites, onInsert, onRemove }: {
               <button
                 type="button"
                 aria-label={`Remover dos favoritos: ${name}`}
-                onClick={() => setRemoveFailed(!onRemove(favorite.id))}
+                onClick={async () => setRemoveFailed(!await onRemove(favorite.id))}
                 className="shrink-0 rounded-md p-1.5 text-[#A1A1AA] hover:bg-[#27272A] hover:text-[#F87171]"
               >
                 <Trash2 size={13} />
