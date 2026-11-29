@@ -1,0 +1,119 @@
+import React from 'react';
+import { AlertCircle, CheckCircle2, Film, Image as ImageIcon, X } from 'lucide-react';
+import { ExportProgressState } from '../types';
+
+interface ExportModalProps {
+  state: ExportProgressState;
+  onCancel: () => void;
+  onClose: () => void;
+}
+
+export const ExportModal: React.FC<ExportModalProps> = ({
+  state,
+  onCancel,
+  onClose,
+}) => {
+  if (!state.active) return null;
+
+  const isDone = state.progress >= 100 && !state.error;
+  const hasError = Boolean(state.error);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="export-modal-title"
+    >
+      <div className="w-full max-w-[420px] rounded-xl bg-[#141417] border border-[#27272A] shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#222226]">
+          <div className="flex items-center gap-2.5">
+            {state.mode === 'video' ? (
+              <Film size={16} className="text-[#E4E4E7]" />
+            ) : (
+              <ImageIcon size={16} className="text-[#E4E4E7]" />
+            )}
+            <h2
+              id="export-modal-title"
+              className="text-sm font-semibold text-[#F4F4F5]"
+            >
+              {state.mode === 'video'
+                ? 'Exportando Vídeo (1080×1920)'
+                : 'Exportando Imagem PNG'}
+            </h2>
+          </div>
+
+          {(isDone || hasError) && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-md p-1 text-[#A1A1AA] hover:bg-[#222226] hover:text-[#F4F4F5] transition-colors"
+              aria-label="Fechar"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        <div className="p-5 space-y-4">
+          {hasError ? (
+            <div className="flex items-start gap-3 rounded-lg bg-[#1F1215] border border-[#4C1D24] p-3.5 text-xs text-[#FCA5A5]">
+              <AlertCircle size={16} className="shrink-0 mt-0.5 text-[#F87171]" />
+              <p className="leading-relaxed">{state.error}</p>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#A1A1AA] truncate pr-3">
+                  {state.statusText}
+                </span>
+                <span className="font-ui-mono font-medium text-[#F4F4F5] shrink-0">
+                  {state.progress}%
+                </span>
+              </div>
+
+              <div className="h-2 w-full rounded-full bg-[#222226] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#F4F4F5] transition-[width] duration-150 ease-out"
+                  style={{ width: `${state.progress}%` }}
+                />
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] text-[#71717A]">
+                <span>Formato: {state.formatLabel}</span>
+                <span className="font-ui-mono">1080 × 1920 px</span>
+              </div>
+
+              {isDone && (
+                <div className="flex items-center gap-2 text-xs text-[#D4D4D8] pt-1">
+                  <CheckCircle2 size={15} className="text-[#E4E4E7]" />
+                  <span>Arquivo salvo automaticamente no seu computador.</span>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-[#222226] bg-[#111113]">
+          {isDone || hasError ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-1.5 rounded-lg bg-[#F4F4F5] text-[#09090B] text-xs font-semibold hover:bg-white transition-colors"
+            >
+              Concluir
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-4 py-1.5 rounded-lg bg-[#222226] text-[#E4E4E7] text-xs font-medium hover:bg-[#2E2E34] transition-colors"
+            >
+              Cancelar exportação
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

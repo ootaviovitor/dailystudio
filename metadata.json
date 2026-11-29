@@ -1,0 +1,6 @@
+{
+  "name": "Daily Studio",
+  "description": "Estúdio criativo PC-First para criar Stories (Instagram) e Status (WhatsApp) em 1080×1920 com widgets editáveis, guias magnéticas e exportação em PNG e Vídeo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

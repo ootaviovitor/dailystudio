@@ -1,0 +1,467 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-27T09:05:48.270Z",
+  "title": "Design System: Daily Studio",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Porcelain",
+        "tonalRamp": [
+          "oklch(15% 0.001 286.4)",
+          "oklch(25% 0.001 286.4)",
+          "oklch(37% 0.001 286.4)",
+          "oklch(49% 0.001 286.4)",
+          "oklch(61% 0.001 286.4)",
+          "oklch(73% 0.001 286.4)",
+          "oklch(84% 0.001 286.4)",
+          "oklch(95% 0.000 286.4)"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Bright white",
+        "tonalRamp": [
+          "oklch(15% 0.000 0.0)",
+          "oklch(25% 0.000 0.0)",
+          "oklch(37% 0.000 0.0)",
+          "oklch(49% 0.000 0.0)",
+          "oklch(61% 0.000 0.0)",
+          "oklch(73% 0.000 0.0)",
+          "oklch(84% 0.000 0.0)",
+          "oklch(95% 0.000 0.0)"
+        ]
+      },
+      "workspace": {
+        "role": "neutral",
+        "displayName": "Near-black",
+        "tonalRamp": [
+          "oklch(15% 0.002 285.8)",
+          "oklch(25% 0.003 285.8)",
+          "oklch(37% 0.004 285.8)",
+          "oklch(49% 0.004 285.8)",
+          "oklch(61% 0.004 285.8)",
+          "oklch(73% 0.003 285.8)",
+          "oklch(84% 0.002 285.8)",
+          "oklch(95% 0.001 285.8)"
+        ]
+      },
+      "rail": {
+        "role": "neutral",
+        "displayName": "Rail graphite",
+        "tonalRamp": [
+          "oklch(15% 0.002 285.9)",
+          "oklch(25% 0.003 285.9)",
+          "oklch(37% 0.004 285.9)",
+          "oklch(49% 0.004 285.9)",
+          "oklch(61% 0.004 285.9)",
+          "oklch(73% 0.003 285.9)",
+          "oklch(84% 0.002 285.9)",
+          "oklch(95% 0.001 285.9)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel graphite",
+        "tonalRamp": [
+          "oklch(15% 0.002 286.0)",
+          "oklch(25% 0.003 286.0)",
+          "oklch(37% 0.003 286.0)",
+          "oklch(49% 0.004 286.0)",
+          "oklch(61% 0.004 286.0)",
+          "oklch(73% 0.003 286.0)",
+          "oklch(84% 0.002 286.0)",
+          "oklch(95% 0.001 286.0)"
+        ]
+      },
+      "dialog": {
+        "role": "neutral",
+        "displayName": "Dialog graphite",
+        "tonalRamp": [
+          "oklch(15% 0.002 285.8)",
+          "oklch(25% 0.004 285.8)",
+          "oklch(37% 0.005 285.8)",
+          "oklch(49% 0.006 285.8)",
+          "oklch(61% 0.006 285.8)",
+          "oklch(73% 0.005 285.8)",
+          "oklch(84% 0.003 285.8)",
+          "oklch(95% 0.001 285.8)"
+        ]
+      },
+      "control": {
+        "role": "neutral",
+        "displayName": "Control graphite",
+        "tonalRamp": [
+          "oklch(15% 0.002 285.9)",
+          "oklch(25% 0.004 285.9)",
+          "oklch(37% 0.005 285.9)",
+          "oklch(49% 0.006 285.9)",
+          "oklch(61% 0.006 285.9)",
+          "oklch(73% 0.004 285.9)",
+          "oklch(84% 0.003 285.9)",
+          "oklch(95% 0.001 285.9)"
+        ]
+      },
+      "divider": {
+        "role": "neutral",
+        "displayName": "Panel divider",
+        "tonalRamp": [
+          "oklch(15% 0.003 285.8)",
+          "oklch(25% 0.005 285.8)",
+          "oklch(37% 0.006 285.8)",
+          "oklch(49% 0.008 285.8)",
+          "oklch(61% 0.008 285.8)",
+          "oklch(73% 0.006 285.8)",
+          "oklch(84% 0.004 285.8)",
+          "oklch(95% 0.002 285.8)"
+        ]
+      },
+      "control-hover": {
+        "role": "neutral",
+        "displayName": "Control hover",
+        "tonalRamp": [
+          "oklch(15% 0.003 285.9)",
+          "oklch(25% 0.005 285.9)",
+          "oklch(37% 0.006 285.9)",
+          "oklch(49% 0.007 285.9)",
+          "oklch(61% 0.007 285.9)",
+          "oklch(73% 0.006 285.9)",
+          "oklch(84% 0.004 285.9)",
+          "oklch(95% 0.002 285.9)"
+        ]
+      },
+      "stroke": {
+        "role": "neutral",
+        "displayName": "Control border",
+        "tonalRamp": [
+          "oklch(15% 0.002 286.0)",
+          "oklch(25% 0.003 286.0)",
+          "oklch(37% 0.005 286.0)",
+          "oklch(49% 0.005 286.0)",
+          "oklch(61% 0.005 286.0)",
+          "oklch(73% 0.004 286.0)",
+          "oklch(84% 0.003 286.0)",
+          "oklch(95% 0.001 286.0)"
+        ]
+      },
+      "hover-stroke": {
+        "role": "neutral",
+        "displayName": "Hover border",
+        "tonalRamp": [
+          "oklch(15% 0.005 285.8)",
+          "oklch(25% 0.007 285.8)",
+          "oklch(37% 0.010 285.8)",
+          "oklch(49% 0.012 285.8)",
+          "oklch(61% 0.012 285.8)",
+          "oklch(73% 0.009 285.8)",
+          "oklch(84% 0.006 285.8)",
+          "oklch(95% 0.003 285.8)"
+        ]
+      },
+      "focus-stroke": {
+        "role": "neutral",
+        "displayName": "Focus border",
+        "tonalRamp": [
+          "oklch(15% 0.006 285.8)",
+          "oklch(25% 0.009 285.8)",
+          "oklch(37% 0.012 285.8)",
+          "oklch(49% 0.015 285.8)",
+          "oklch(61% 0.015 285.8)",
+          "oklch(73% 0.011 285.8)",
+          "oklch(84% 0.007 285.8)",
+          "oklch(95% 0.004 285.8)"
+        ]
+      },
+      "text-secondary": {
+        "role": "neutral",
+        "displayName": "Light gray",
+        "tonalRamp": [
+          "oklch(15% 0.002 286.3)",
+          "oklch(25% 0.002 286.3)",
+          "oklch(37% 0.003 286.3)",
+          "oklch(49% 0.004 286.3)",
+          "oklch(61% 0.004 286.3)",
+          "oklch(73% 0.003 286.3)",
+          "oklch(84% 0.002 286.3)",
+          "oklch(95% 0.001 286.3)"
+        ]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Muted gray",
+        "tonalRamp": [
+          "oklch(15% 0.005 286.1)",
+          "oklch(25% 0.008 286.1)",
+          "oklch(37% 0.011 286.1)",
+          "oklch(49% 0.013 286.1)",
+          "oklch(61% 0.013 286.1)",
+          "oklch(73% 0.010 286.1)",
+          "oklch(84% 0.007 286.1)",
+          "oklch(95% 0.003 286.1)"
+        ]
+      },
+      "text-label": {
+        "role": "neutral",
+        "displayName": "Label gray",
+        "tonalRamp": [
+          "oklch(15% 0.003 286.2)",
+          "oklch(25% 0.005 286.2)",
+          "oklch(37% 0.006 286.2)",
+          "oklch(49% 0.007 286.2)",
+          "oklch(61% 0.007 286.2)",
+          "oklch(73% 0.006 286.2)",
+          "oklch(84% 0.004 286.2)",
+          "oklch(95% 0.002 286.2)"
+        ]
+      },
+      "text-metadata": {
+        "role": "neutral",
+        "displayName": "Metadata gray",
+        "tonalRamp": [
+          "oklch(15% 0.006 285.9)",
+          "oklch(25% 0.009 285.9)",
+          "oklch(37% 0.012 285.9)",
+          "oklch(49% 0.014 285.9)",
+          "oklch(61% 0.014 285.9)",
+          "oklch(73% 0.010 285.9)",
+          "oklch(84% 0.007 285.9)",
+          "oklch(95% 0.003 285.9)"
+        ]
+      },
+      "error-bg": {
+        "role": "tertiary",
+        "displayName": "Dark red",
+        "tonalRamp": [
+          "oklch(15% 0.009 4.1)",
+          "oklch(25% 0.014 4.1)",
+          "oklch(37% 0.019 4.1)",
+          "oklch(49% 0.022 4.1)",
+          "oklch(61% 0.022 4.1)",
+          "oklch(73% 0.017 4.1)",
+          "oklch(84% 0.011 4.1)",
+          "oklch(95% 0.005 4.1)"
+        ]
+      },
+      "error-stroke": {
+        "role": "tertiary",
+        "displayName": "Red border",
+        "tonalRamp": [
+          "oklch(15% 0.029 13.2)",
+          "oklch(25% 0.044 13.2)",
+          "oklch(37% 0.061 13.2)",
+          "oklch(49% 0.071 13.2)",
+          "oklch(61% 0.071 13.2)",
+          "oklch(73% 0.054 13.2)",
+          "oklch(84% 0.036 13.2)",
+          "oklch(95% 0.017 13.2)"
+        ]
+      },
+      "error-text": {
+        "role": "tertiary",
+        "displayName": "Pale red",
+        "tonalRamp": [
+          "oklch(15% 0.041 19.6)",
+          "oklch(25% 0.064 19.6)",
+          "oklch(37% 0.088 19.6)",
+          "oklch(49% 0.103 19.6)",
+          "oklch(61% 0.103 19.6)",
+          "oklch(73% 0.079 19.6)",
+          "oklch(84% 0.053 19.6)",
+          "oklch(95% 0.025 19.6)"
+        ]
+      },
+      "rail-hover": {
+        "role": "neutral",
+        "displayName": "Rail hover",
+        "tonalRamp": [
+          "oklch(15% 0.002 285.9)",
+          "oklch(25% 0.004 285.9)",
+          "oklch(37% 0.005 285.9)",
+          "oklch(49% 0.006 285.9)",
+          "oklch(61% 0.006 285.9)",
+          "oklch(73% 0.005 285.9)",
+          "oklch(84% 0.003 285.9)",
+          "oklch(95% 0.001 285.9)"
+        ]
+      },
+      "text-subtle": {
+        "role": "neutral",
+        "displayName": "Subtle light gray",
+        "tonalRamp": [
+          "oklch(15% 0.002 286.3)",
+          "oklch(25% 0.003 286.3)",
+          "oklch(37% 0.005 286.3)",
+          "oklch(49% 0.005 286.3)",
+          "oklch(61% 0.005 286.3)",
+          "oklch(73% 0.004 286.3)",
+          "oklch(84% 0.003 286.3)",
+          "oklch(95% 0.001 286.3)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Interface title",
+        "purpose": "Wordmark and export dialog heading."
+      },
+      "action-label": {
+        "displayName": "Action label",
+        "purpose": "Emphasized toolbar actions and panel headings."
+      },
+      "field-label": {
+        "displayName": "Control label",
+        "purpose": "Input text and standard toolbar actions."
+      },
+      "tool-label": {
+        "displayName": "Tool rail label",
+        "purpose": "Compact caption under the tool icon."
+      },
+      "panel-caption": {
+        "displayName": "Panel caption",
+        "purpose": "Sidebar and inspector labels and notes."
+      },
+      "layer-label": {
+        "displayName": "Layer label",
+        "purpose": "Truncated layer name in the inspector."
+      },
+      "readout": {
+        "displayName": "Tabular readout",
+        "purpose": "Sizes, shortcuts, playhead time, and numeric editing values."
+      }
+    },
+    "shadows": [
+      {
+        "name": "artboard",
+        "value": "0 30px 90px rgba(0,0,0,0.75)",
+        "purpose": "Separates the vertical artwork from the dotted stage."
+      },
+      {
+        "name": "floating-panel",
+        "value": "0 25px 50px -12px rgb(0 0 0 / 0.25)",
+        "purpose": "Lifts toolbar menus and the export dialog."
+      },
+      {
+        "name": "range-thumb",
+        "value": "0 0 0 1px rgba(255,255,255,0.25)",
+        "purpose": "Defines the white slider thumb against the graphite track."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-colors",
+        "value": "150ms cubic-bezier(0.4,0,0.2,1)",
+        "purpose": "Standard toolbar and panel hover and focus colors."
+      },
+      {
+        "name": "thumbnail-zoom",
+        "value": "200ms cubic-bezier(0.4,0,0.2,1)",
+        "purpose": "Focus-scene image zoom on pointer hover."
+      },
+      {
+        "name": "range-thumb",
+        "value": "120ms ease",
+        "purpose": "Slider thumb expansion on pointer hover in Chromium and Safari."
+      },
+      {
+        "name": "export-progress",
+        "value": "150ms cubic-bezier(0,0,0.2,1)",
+        "purpose": "Progress fill width updates."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "lg",
+        "value": "64rem"
+      },
+      {
+        "name": "xl",
+        "value": "80rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Export button",
+      "kind": "button",
+      "refersTo": "export-button",
+      "description": "Primary toolbar action that opens the format menu.",
+      "html": "<button type=\"button\" class=\"ds-export\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3v12m-5-5 5 5 5-5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/></svg><span>Exportar</span><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m6 9 6 6 6-6\"/></svg></button>",
+      "css": ".ds-export { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: #F4F4F5; color: #09090B; font: 600 12px/16px Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif; white-space: nowrap; cursor: pointer; transition: color 150ms cubic-bezier(0.4,0,0.2,1), background-color 150ms cubic-bezier(0.4,0,0.2,1), border-color 150ms cubic-bezier(0.4,0,0.2,1); }\n.ds-export:hover { background: #FFFFFF; }\n.ds-export:disabled { opacity: 0.5; }\n.ds-export:focus-visible { outline: auto; }"
+    },
+    {
+      "name": "Safe Area toggle",
+      "kind": "button",
+      "refersTo": "safe-area-button",
+      "description": "An outline control with a porcelain fill when the safe-area overlay is on.",
+      "html": "<button type=\"button\" class=\"ds-safe\" aria-pressed=\"false\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\"/><path d=\"M12 18h.01\"/></svg><span>Safe Area</span></button>",
+      "css": ".ds-safe { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid #222226; border-radius: 8px; background: #18181B; color: #D4D4D8; font: 500 12px/16px Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif; white-space: nowrap; cursor: pointer; transition: color 150ms cubic-bezier(0.4,0,0.2,1), background-color 150ms cubic-bezier(0.4,0,0.2,1), border-color 150ms cubic-bezier(0.4,0,0.2,1); }\n.ds-safe:hover { background: #222226; color: #FFFFFF; }\n.ds-safe[aria-pressed=\"true\"] { background: #F4F4F5; color: #09090B; border-color: #F4F4F5; }\n.ds-safe:focus-visible { outline: auto; }"
+    },
+    {
+      "name": "Project name",
+      "kind": "input",
+      "refersTo": "project-name",
+      "description": "Inline project title with a quiet focus treatment.",
+      "html": "<input class=\"ds-project-name\" type=\"text\" aria-label=\"Nome do projeto\" value=\"Rotina de Foco\">",
+      "css": ".ds-project-name { box-sizing: border-box; width: 180px; padding: 4px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #E4E4E7; font: 500 12px/16px Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color 150ms cubic-bezier(0.4,0,0.2,1), background-color 150ms cubic-bezier(0.4,0,0.2,1), border-color 150ms cubic-bezier(0.4,0,0.2,1); }\n.ds-project-name:hover { border-color: #27272A; }\n.ds-project-name:focus { border-color: #52525B; background: #18181B; outline: none; }\n@media (min-width: 64rem) { .ds-project-name { width: 220px; } }"
+    },
+    {
+      "name": "Tool rail tab",
+      "kind": "nav",
+      "refersTo": "tool-tab",
+      "description": "Stacked icon and caption for one tool category.",
+      "html": "<nav class=\"ds-rail-sample\" aria-label=\"Ferramentas do estúdio\"><button type=\"button\" class=\"ds-tool-tab\" aria-current=\"true\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21\"/></svg><span>Mídia</span></button><button type=\"button\" class=\"ds-tool-tab\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7V4h16v3M9 20h6M12 4v16\"/></svg><span>Texto</span></button></nav>",
+      "css": ".ds-rail-sample { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 68px; padding: 12px 0; border-right: 1px solid #1F1F23; background: #0D0D0F; }\n.ds-tool-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 54px; padding: 10px 0; border: 0; border-radius: 8px; background: transparent; color: #8E8E93; font: 500 10px/1 Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer; transition: color 150ms cubic-bezier(0.4,0,0.2,1), background-color 150ms cubic-bezier(0.4,0,0.2,1), border-color 150ms cubic-bezier(0.4,0,0.2,1); }\n.ds-tool-tab:hover { background: #161619; color: #E4E4E7; }\n.ds-tool-tab[aria-current=\"true\"] { background: #222226; color: #FFFFFF; }\n.ds-tool-tab:focus-visible { outline: auto; }"
+    },
+    {
+      "name": "Image upload tile",
+      "kind": "card",
+      "refersTo": "upload-tile",
+      "description": "Media action with a stacked outline icon and file-format hint.",
+      "html": "<button type=\"button\" class=\"ds-upload\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5m5-5v12\"/></svg><span>Imagem</span><small>JPG · PNG · WEBP</small></button>",
+      "css": ".ds-upload { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 14px 8px; border: 1px solid #27272A; border-radius: 8px; background: #18181B; color: #E4E4E7; font: 500 12px/16px Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer; transition: color 150ms cubic-bezier(0.4,0,0.2,1), background-color 150ms cubic-bezier(0.4,0,0.2,1), border-color 150ms cubic-bezier(0.4,0,0.2,1); }\n.ds-upload svg { color: #A1A1AA; }\n.ds-upload small { color: #71717A; font-size: 10px; }\n.ds-upload:hover { background: #222226; border-color: #3F3F46; }\n.ds-upload:focus-visible { outline: auto; }"
+    },
+    {
+      "name": "Inspector range",
+      "kind": "input",
+      "refersTo": "range-slider",
+      "description": "Neutral 4 px range track with a white 12 px thumb.",
+      "html": "<input class=\"ds-range\" type=\"range\" min=\"0\" max=\"85\" value=\"15\" aria-label=\"Intensidade do filtro\">",
+      "css": ".ds-range { appearance: none; display: block; width: 100%; height: 4px; margin: 0; border: 0; border-radius: 2px; background: #27272A; outline: none; cursor: pointer; }\n.ds-range::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border: 2px solid #09090B; border-radius: 9999px; background: #F4F4F5; box-shadow: 0 0 0 1px rgba(255,255,255,0.25); transition: transform 120ms ease; }\n.ds-range::-webkit-slider-thumb:hover { transform: scale(1.15); }\n.ds-range::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid #09090B; border-radius: 9999px; background: #F4F4F5; box-shadow: 0 0 0 1px rgba(255,255,255,0.25); }"
+    },
+    {
+      "name": "Layer row",
+      "kind": "custom",
+      "refersTo": "layer-row",
+      "description": "A compact row with a type icon, title, and layer actions.",
+      "html": "<div class=\"ds-layer\" data-selected=\"true\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7V4h16v3M9 20h6M12 4v16\"/></svg><span>Menos ruído.</span><div class=\"ds-layer-actions\"><button type=\"button\" aria-label=\"Ocultar\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg></button><button type=\"button\" aria-label=\"Travar\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/></svg></button></div></div>",
+      "css": ".ds-layer { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: transparent; color: #A1A1AA; font: 500 11px/1.333 Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer; transition: color 150ms cubic-bezier(0.4,0,0.2,1), background-color 150ms cubic-bezier(0.4,0,0.2,1), border-color 150ms cubic-bezier(0.4,0,0.2,1); }\n.ds-layer > svg { flex-shrink: 0; color: #A1A1AA; }\n.ds-layer > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.ds-layer:hover { background: #18181B; color: #E4E4E7; }\n.ds-layer[data-selected=\"true\"] { background: #222226; color: #FFFFFF; }\n.ds-layer-actions { display: flex; gap: 2px; }\n.ds-layer-actions button { display: flex; align-items: center; justify-content: center; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: #71717A; cursor: pointer; }\n.ds-layer-actions button:hover { background: #2E2E34; color: #F4F4F5; }\n.ds-layer-actions button:focus-visible { outline: auto; }"
+    },
+    {
+      "name": "Export progress dialog",
+      "kind": "custom",
+      "refersTo": "export-dialog",
+      "description": "Format, progress, and the available action in a single panel.",
+      "html": "<section class=\"ds-export-dialog\" role=\"dialog\" aria-label=\"Exportando Vídeo (1080×1920)\"><header><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M7 3v18M17 3v18M3 7h4M3 12h4M3 17h4m10-10h4m-4 5h4m-4 5h4\"/></svg><h2>Exportando Vídeo (1080×1920)</h2></header><div class=\"ds-export-status\"><div class=\"ds-export-progress-row\"><span>Preparando composição de vídeo…</span><b>35%</b></div><div class=\"ds-export-progress\" role=\"progressbar\" aria-label=\"Exportação\" aria-valuenow=\"35\"><i></i></div><div class=\"ds-export-meta\"><span>Formato · MP4</span><span>1080 × 1920 px</span></div></div><footer><button type=\"button\">Cancelar exportação</button></footer></section>",
+      "css": ".ds-export-dialog { box-sizing: border-box; width: 100%; max-width: 420px; overflow: hidden; border: 1px solid #27272A; border-radius: 12px; background: #141417; color: #F4F4F5; box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25); font: 400 12px/16px Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif; }\n.ds-export-dialog header { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid #222226; }\n.ds-export-dialog h2 { margin: 0; font-size: 14px; font-weight: 600; line-height: 20px; }\n.ds-export-status { display: grid; gap: 16px; padding: 20px; }\n.ds-export-progress-row, .ds-export-meta { display: flex; justify-content: space-between; gap: 12px; }\n.ds-export-progress-row { color: #A1A1AA; }\n.ds-export-progress-row b { color: #F4F4F5; font-family: JetBrains Mono, ui-monospace, SFMono-Regular, monospace; font-weight: 500; font-variant-numeric: tabular-nums; }\n.ds-export-progress { height: 8px; overflow: hidden; border-radius: 9999px; background: #222226; }\n.ds-export-progress i { display: block; width: 35%; height: 100%; border-radius: 9999px; background: #F4F4F5; transition: width 150ms cubic-bezier(0,0,0.2,1); }\n.ds-export-meta { color: #71717A; font-size: 11px; }\n.ds-export-meta span:last-child { font-family: JetBrains Mono, ui-monospace, SFMono-Regular, monospace; font-variant-numeric: tabular-nums; }\n.ds-export-dialog footer { display: flex; justify-content: flex-end; padding: 14px 20px; border-top: 1px solid #222226; background: #111113; }\n.ds-export-dialog button { padding: 6px 16px; border: 0; border-radius: 8px; background: #222226; color: #E4E4E7; font: 500 12px/16px Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif; transition: color 150ms cubic-bezier(0.4,0,0.2,1), background-color 150ms cubic-bezier(0.4,0,0.2,1), border-color 150ms cubic-bezier(0.4,0,0.2,1); }\n.ds-export-dialog button:hover { background: #2E2E34; }\n.ds-export-dialog button:focus-visible { outline: auto; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Digital darkroom",
+    "overview": "Daily Studio is a digital darkroom for composing a vertical story with precise control. The preview stays between compact creation tools and a dedicated inspector. Numeric readouts, visible selection, and alignment guides give each edit a clear reference.\n\nGraphite surfaces and porcelain actions make the controls easy to scan. The artboard carries the workspace’s deepest shadow. Within the frame, photographs, gradients, expressive type, and widget themes belong to the composition.",
+    "keyCharacteristics": [
+      "Near-black dotted stage with a square-cornered 9:16 artboard.",
+      "Graphite panels with compact spacing and light action states.",
+      "Small sans-serif labels and tabular monospaced readouts."
+    ],
+    "rules": [],
+    "dos": [
+      "Do use porcelain for the main export action and the active Safe Area toggle.",
+      "Do anchor selection to a tonal fill in the tool rail and layer list.",
+      "Do use tabular numerals for zoom, time, dimensions, and editing values."
+    ],
+    "donts": [
+      "Don't bake selection outlines, snap guides, or safe-area overlays into exports.",
+      "Don't carry template colors or type styles into the editor controls."
+    ]
+  }
+}
