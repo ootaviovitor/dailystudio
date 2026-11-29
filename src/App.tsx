@@ -61,7 +61,7 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
   const videoRef = useRef<HTMLVideoElement>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
   const reattachInput = useRef<HTMLInputElement>(null);
-  const [mediaError, setMediaError] = useState(false);
+  const [mediaError, setMediaError] = useState<string>();
   const [mediaVersion, setMediaVersion] = useState(0);
   const [attachment, setAttachment] = useState<{ id: string; url: string; name: string | null }>();
 
@@ -79,7 +79,7 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
       } else {
         setAttachment(undefined);
       }
-    }).catch(() => { if (!stopped) setMediaError(true); });
+    }).catch(() => { if (!stopped) setMediaError('Não foi possível ler a mídia neste navegador.'); });
     return () => {
       stopped = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -94,7 +94,12 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
   const document = { ...store.doc, background };
 
   async function selectMedia(file: File, type: 'image' | 'video', reattach = false) {
-    setMediaError(false);
+    setMediaError(undefined);
+    const formats = type === 'image' ? /\.(jpe?g|png|webp)$/i : /\.(mp4|webm|mov)$/i;
+    if (!file.size || (!file.type.startsWith(type + '/') && !formats.test(file.name))) {
+      setMediaError('Selecione um arquivo de ' + (type === 'image' ? 'imagem' : 'vídeo') + ' compatível.');
+      return;
+    }
     const id = reattach && missingMedia && storedBackground.type === type ? localMediaId! : crypto.randomUUID();
     try {
       await writeMedia(userId, id, { file, name: file.name });
@@ -107,7 +112,7 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
         });
       }
     } catch {
-      setMediaError(true);
+      setMediaError('Não foi possível guardar a mídia neste navegador.');
     }
   }
 
@@ -256,6 +261,11 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
   }, [store, background, missingMedia]);
 
   const handleExportVideo = useCallback(async () => {
+    if (missingMedia) {
+      void store.setActiveTab('media');
+      setExportState({ ...INITIAL_EXPORT_STATE, active: true, error: 'Selecione a mídia original ou escolha outro fundo antes de exportar.' });
+      return;
+    }
     if (!artboardRef.current || !videoRef.current || !hasVideoBackground) return;
     store.setEditingLayerId(null);
 
@@ -301,7 +311,7 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
     } finally {
       exportAbortRef.current = null;
     }
-  }, [hasVideoBackground, store, background]);
+  }, [hasVideoBackground, store, background, missingMedia]);
 
   const handleCancelExport = useCallback(() => {
     exportAbortRef.current?.abort();
@@ -326,7 +336,7 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
         onChangeZoom={store.setZoomMode}
         showSafeArea={store.showSafeArea}
         onToggleSafeArea={() => store.setShowSafeArea((v) => !v)}
-        hasVideoBackground={hasVideoBackground}
+        hasVideoBackground={background.type === 'video'}
         isExporting={exportState.active}
         onExportPng={handleExportPng}
         onExportVideo={handleExportVideo}
@@ -345,10 +355,10 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
                   : 'Salvo neste navegador'}
         </span>
         {workspace.storageError && <button type="button" className="underline underline-offset-4" onClick={store.retryDocument}>Tentar salvar o rascunho novamente</button>}
-        {mediaError && <span role="alert" className="text-red-300">Não foi possível guardar a mídia neste navegador.</span>}
+        {mediaError && <span role="alert" className="text-red-300">{mediaError}</span>}
         {missingMedia && (
           <>
-            <span>Fundo disponível no navegador de origem.</span>
+            <span>A mídia deste fundo não está disponível neste navegador.</span>
             <input ref={reattachInput} type="file" className="hidden"
               accept={storedBackground.type === 'video' ? 'video/mp4,video/webm,video/quicktime,.mov' : 'image/jpeg,image/png,image/webp'}
               onChange={(event) => {

@@ -17,6 +17,7 @@ import {
   createWidgetLayer,
 } from '../data/presets';
 import { sameDocument } from './workspaceData';
+import { montageDocument } from './workspaceModel';
 import type { WorkspaceController } from './useWorkspace';
 
 const MAX_HISTORY = 50;
@@ -87,7 +88,7 @@ export function useEditorStore(workspace: WorkspaceController) {
   /** Push a specific pre-change document snapshot onto the undo stack */
   const recordSnapshot = useCallback((snapshot: DesignDocument) => {
     changeHistory((prev) => ({
-      past: [...prev.past.slice(-(MAX_HISTORY - 1)), cloneDoc(snapshot)],
+      past: [...prev.past.slice(-(MAX_HISTORY - 1)), montageDocument(snapshot)],
       present: prev.present,
       future: [],
     }));
