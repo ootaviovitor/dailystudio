@@ -29,8 +29,13 @@ const INITIAL_EXPORT_STATE: ExportProgressState = {
   error: null,
 };
 
-export default function App() {
-  const store = useEditorStore();
+export default function App({ userId, onSignOut, signingOut, signOutError }: {
+  userId: string;
+  onSignOut: () => Promise<void>;
+  signingOut: boolean;
+  signOutError?: string;
+}) {
+  const store = useEditorStore(userId);
   const artboardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
@@ -49,6 +54,8 @@ export default function App() {
 
   const hasVideoBackground =
     store.doc.background.type === 'video' && Boolean(store.doc.background.mediaUrl);
+
+  useEffect(() => () => exportAbortRef.current?.abort(), []);
 
   // PC-First Keyboard Shortcuts (disabled while typing in inputs/textareas)
   useEffect(() => {
@@ -129,6 +136,8 @@ export default function App() {
 
   const handleExportPng = useCallback(async () => {
     if (!artboardRef.current) return;
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     store.setEditingLayerId(null);
 
     setExportState({
@@ -144,7 +153,8 @@ export default function App() {
       await exportStageAsPng(
         artboardRef.current,
         store.doc.background,
-        videoRef.current
+        videoRef.current,
+        controller.signal
       );
       setExportState({
         active: true,
@@ -155,6 +165,7 @@ export default function App() {
         error: null,
       });
     } catch (err) {
+      if (controller.signal.aborted) return;
       setExportState((prev) => ({
         ...prev,
         progress: 0,
@@ -163,6 +174,8 @@ export default function App() {
             ? err.message
             : 'Falha ao exportar a imagem PNG. Tente novamente.',
       }));
+    } finally {
+      exportAbortRef.current = null;
     }
   }, [store]);
 
@@ -241,6 +254,9 @@ export default function App() {
         isExporting={exportState.active}
         onExportPng={handleExportPng}
         onExportVideo={handleExportVideo}
+        onSignOut={onSignOut}
+        signingOut={signingOut}
+        signOutError={signOutError}
       />
 
       <div className="flex-1 min-h-0 flex overflow-hidden">

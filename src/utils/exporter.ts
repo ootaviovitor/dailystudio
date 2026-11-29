@@ -74,7 +74,8 @@ async function captureTransparentOverlayPng(artboardEl: HTMLElement): Promise<st
 export async function exportStageAsPng(
   artboardEl: HTMLElement,
   background: BackgroundConfig,
-  videoEl?: HTMLVideoElement | null
+  videoEl?: HTMLVideoElement | null,
+  signal?: AbortSignal
 ): Promise<void> {
   await document.fonts.ready;
   // Wait a frame so UI cleanly hides selection handles & safe area
@@ -94,6 +95,7 @@ export async function exportStageAsPng(
     ctx.drawImage(overlayImg, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     const finalDataUrl = canvas.toDataURL('image/png');
+    signal?.throwIfAborted();
     triggerDownload(finalDataUrl, 'story-design.png');
     return;
   }
@@ -115,6 +117,7 @@ export async function exportStageAsPng(
     },
   });
 
+  signal?.throwIfAborted();
   triggerDownload(dataUrl, 'story-design.png');
 }
 

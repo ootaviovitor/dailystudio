@@ -4,6 +4,7 @@ import {
   Download,
   Film,
   Image as ImageIcon,
+  LogOut,
   Redo2,
   Smartphone,
   Undo2,
@@ -26,6 +27,9 @@ interface TopbarProps {
   isExporting: boolean;
   onExportPng: () => void;
   onExportVideo: () => void;
+  onSignOut: () => Promise<void>;
+  signingOut: boolean;
+  signOutError?: string;
 }
 
 const ZOOM_OPTIONS: { label: string; value: ZoomMode }[] = [
@@ -51,6 +55,9 @@ export const Topbar: React.FC<TopbarProps> = ({
   isExporting,
   onExportPng,
   onExportVideo,
+  onSignOut,
+  signingOut,
+  signOutError,
 }) => {
   const [nameDraft, setNameDraft] = useState(projectName);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -200,7 +207,21 @@ export const Topbar: React.FC<TopbarProps> = ({
       </div>
 
       {/* Right Zone: Primary Export CTA */}
-      <div className="relative shrink-0" ref={exportMenuRef}>
+      <div className="relative flex shrink-0 items-center gap-2" ref={exportMenuRef}>
+        <button
+          type="button"
+          disabled={signingOut}
+          onClick={() => {
+            setExportMenuOpen(false);
+            void onSignOut();
+          }}
+          aria-label={signingOut ? 'Saindo…' : 'Sair'}
+          title="Sair da conta"
+          className="flex h-8 items-center gap-1.5 rounded-lg border border-[#222226] bg-[#18181B] px-2.5 text-xs font-medium text-[#E4E4E7] hover:bg-[#27272A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-200 disabled:cursor-wait disabled:opacity-50"
+        >
+          <LogOut size={14} aria-hidden="true" />
+          <span className="hidden lg:inline">{signingOut ? 'Saindo…' : 'Sair'}</span>
+        </button>
         <button
           type="button"
           disabled={isExporting}
@@ -211,6 +232,12 @@ export const Topbar: React.FC<TopbarProps> = ({
           <span>Exportar</span>
           <ChevronDown size={13} />
         </button>
+
+        {signOutError && !exportMenuOpen && (
+          <p role="alert" className="absolute top-full right-0 z-40 mt-1.5 w-60 rounded-lg border border-[#4C1D24] bg-[#1F1215] p-2.5 text-xs text-[#FCA5A5]">
+            {signOutError}
+          </p>
+        )}
 
         {exportMenuOpen && (
           <div className="absolute right-0 top-full mt-1.5 w-64 rounded-xl bg-[#18181B] border border-[#27272A] p-1.5 shadow-2xl z-40">

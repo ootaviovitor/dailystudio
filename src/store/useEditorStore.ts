@@ -18,19 +18,17 @@ import {
   createTextLayer,
   createWidgetLayer,
 } from '../data/presets';
+import { getEditorStorageKeys } from './editorStorage';
 
-const STORAGE_KEY = 'daily_studio_templates_v1';
-const DOC_STORAGE_KEY = 'daily_studio_doc_v2';
-const FAVORITES_STORAGE_KEY = 'daily_studio_favorites_v1';
 const MAX_HISTORY = 50;
 
 function cloneDoc(doc: DesignDocument): DesignDocument {
   return JSON.parse(JSON.stringify(doc)) as DesignDocument;
 }
 
-function loadDocFromStorage(): DesignDocument | null {
+function loadDocFromStorage(key: string): DesignDocument | null {
   try {
-    const raw = window.localStorage.getItem(DOC_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object' && Array.isArray(parsed.layers)) {
@@ -42,9 +40,9 @@ function loadDocFromStorage(): DesignDocument | null {
   }
 }
 
-function loadCustomTemplates(): SavedTemplate[] {
+function loadCustomTemplates(key: string): SavedTemplate[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
@@ -56,9 +54,9 @@ function loadCustomTemplates(): SavedTemplate[] {
   }
 }
 
-function loadFavorites(): FavoriteLayer[] {
+function loadFavorites(key: string): FavoriteLayer[] {
   try {
-    const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     const favorites = raw ? JSON.parse(raw) : [];
     return Array.isArray(favorites) ? favorites : [];
   } catch {
@@ -72,9 +70,10 @@ export interface HistoryState {
   future: DesignDocument[];
 }
 
-export function useEditorStore() {
+export function useEditorStore(userId: string) {
+  const [storageKeys] = useState(() => getEditorStorageKeys(userId));
   const [history, setHistory] = useState<HistoryState>(() => {
-    const saved = loadDocFromStorage();
+    const saved = loadDocFromStorage(storageKeys.document);
     return {
       past: [],
       present: saved ?? createInitialDocument(),
@@ -88,25 +87,25 @@ export function useEditorStore() {
   const [showSafeArea, setShowSafeArea] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<SidebarTab>('media');
   const [customTemplates, setCustomTemplates] = useState<SavedTemplate[]>(() =>
-    loadCustomTemplates()
+    loadCustomTemplates(storageKeys.templates)
   );
-  const [favorites, setFavorites] = useState(loadFavorites);
+  const [favorites, setFavorites] = useState(() => loadFavorites(storageKeys.favorites));
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(customTemplates));
+      window.localStorage.setItem(storageKeys.templates, JSON.stringify(customTemplates));
     } catch {
       // Ignore storage quota issues for large data URLs
     }
-  }, [customTemplates]);
+  }, [customTemplates, storageKeys]);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(DOC_STORAGE_KEY, JSON.stringify(history.present));
+      window.localStorage.setItem(storageKeys.document, JSON.stringify(history.present));
     } catch {
       // Ignore storage quota issues
     }
-  }, [history.present]);
+  }, [history.present, storageKeys]);
 
   const doc = history.present;
   const canUndo = history.past.length > 0;
@@ -379,7 +378,7 @@ export function useEditorStore() {
 
   const persistFavorites = (next: FavoriteLayer[]) => {
     try {
-      window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+      window.localStorage.setItem(storageKeys.favorites, JSON.stringify(next));
       setFavorites(next);
       return true;
     } catch {
