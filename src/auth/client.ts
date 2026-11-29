@@ -4,6 +4,14 @@ import { BetterAuthReactAdapter } from '@neon/auth/react/adapters';
 const client = createAuthClient(new URL('/api/auth', window.location.origin).href, {
   adapter: BetterAuthReactAdapter({
     sessionOptions: { refetchInterval: 60 },
+    fetchOptions: {
+      onRequest(request) {
+        if (new URL(request.url).pathname.endsWith('/get-session')) {
+          // Bypass the SDK's in-memory copy so revalidation catches session revocation.
+          request.headers.set('X-Force-Fetch', 'true');
+        }
+      },
+    },
   }),
 });
 

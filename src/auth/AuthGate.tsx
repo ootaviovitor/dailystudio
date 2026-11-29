@@ -3,6 +3,7 @@ import { canImportLegacyEditorData, claimLegacyEditorData, declineLegacyEditorDa
 import { AuthForms } from './AuthForms';
 import { AuthErrorMessage, AuthScreen, primaryButton, textButton } from './AuthScreen';
 import { authClient } from './client';
+import { getAuthFailure } from './errors';
 
 const Editor = lazy(() => import('../App'));
 
@@ -78,7 +79,7 @@ export function AuthGate() {
   const session = authClient.useSession();
   const user = session.data?.user;
   const [lastCheck, setLastCheck] = useState<'initial' | 'ready' | 'error'>('initial');
-  const sessionError = session.error && session.error.status !== 401;
+  const sessionError = session.error && getAuthFailure(session.error).status !== 401;
 
   if (!session.isPending && !session.isRefetching) {
     const check = sessionError ? 'error' : 'ready';

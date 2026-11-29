@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import proxy from '../api/neon-auth.ts';
+import { getAuthFailure } from '../src/auth/errors.ts';
 import {
   canImportLegacyEditorData,
   claimLegacyEditorData,
@@ -8,6 +9,16 @@ import {
   getEditorStorageKeys,
   LEGACY_EDITOR_KEYS,
 } from '../src/store/editorStorage.ts';
+
+test('Neon SDK failures preserve the upstream verification code and status', () => {
+  const error = Object.assign(new Error('Email not verified'), {
+    code: 'email_not_confirmed',
+    status: 422,
+    error: { code: 'EMAIL_NOT_VERIFIED', status: 403 },
+  });
+  assert.deepEqual(getAuthFailure(error), { code: 'EMAIL_NOT_VERIFIED', status: 403 });
+  assert.deepEqual(getAuthFailure({ code: 'INVALID_OTP', status: 400 }), { code: 'INVALID_OTP', status: 400 });
+});
 
 test('the proxy checks the origin and relays only supported endpoints', async (t) => {
   const originalBaseUrl = process.env.NEON_AUTH_BASE_URL;

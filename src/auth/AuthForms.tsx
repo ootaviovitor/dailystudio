@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { authClient } from './client';
 import { AuthErrorMessage, AuthScreen, fieldInput, primaryButton, textButton } from './AuthScreen';
+import { getAuthFailure } from './errors';
 
 type Step = 'signIn' | 'signUp' | 'verify' | 'forgot' | 'reset';
 
@@ -12,8 +13,13 @@ const steps: Record<Step, { title: string; submit: string }> = {
   reset: { title: 'Criar nova senha', submit: 'Salvar nova senha' },
 };
 
+async function requireSuccess(request: Promise<{ error: unknown }>) {
+  const { error } = await request;
+  if (error) throw error;
+}
+
 function errorMessage(error: unknown, fallback: string): string {
-  const { code, status } = (error ?? {}) as { code?: string; status?: number };
+  const { code, status } = getAuthFailure(error);
   if (status === 429 || code === 'TOO_MANY_ATTEMPTS') {
     return 'Limite de tentativas atingido. Aguarde um pouco e solicite um novo código, se necessário.';
   }
@@ -71,8 +77,11 @@ export function AuthForms({ unverifiedEmail, onSessionChange }: {
   }
 
   async function sendResetCode() {
-    const result = await authClient.emailOtp.requestPasswordReset({ email: email.trim() });
-    if (result.error && result.error.code !== 'USER_NOT_FOUND') throw result.error;
+    try {
+      await requireSuccess(authClient.emailOtp.requestPasswordReset({ email: email.trim() }));
+    } catch (failure) {
+      if (getAuthFailure(failure).code !== 'USER_NOT_FOUND') throw failure;
+    }
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -85,12 +94,13 @@ export function AuthForms({ unverifiedEmail, onSessionChange }: {
     void run(async () => {
       switch (step) {
         case 'signIn': {
-          const result = await authClient.signIn.email({ email: address, password });
-          if (result.error?.code === 'EMAIL_NOT_VERIFIED') {
+          try {
+            await requireSuccess(authClient.signIn.email({ email: address, password }));
+          } catch (failure) {
+            if (getAuthFailure(failure).code !== 'EMAIL_NOT_VERIFIED') throw failure;
             goTo('verify');
             return;
           }
-          if (result.error) throw result.error;
           await onSessionChange();
           break;
         }
@@ -100,14 +110,12 @@ export function AuthForms({ unverifiedEmail, onSessionChange }: {
             setError('Informe seu nome.');
             return;
           }
-          const result = await authClient.signUp.email({ email: address, password, name });
-          if (result.error) throw result.error;
+          await requireSuccess(authClient.signUp.email({ email: address, password, name }));
           goTo('verify');
           break;
         }
         case 'verify': {
-          const result = await authClient.emailOtp.verifyEmail({ email: address, otp });
-          if (result.error) throw result.error;
+          await requireSuccess(authClient.emailOtp.verifyEmail({ email: address, otp }));
           goTo('signIn', 'E-mail verificado. Entre com sua senha para continuar.');
           await onSessionChange();
           break;
@@ -117,8 +125,7 @@ export function AuthForms({ unverifiedEmail, onSessionChange }: {
           goTo('reset');
           break;
         case 'reset': {
-          const result = await authClient.emailOtp.resetPassword({ email: address, otp, password });
-          if (result.error) throw result.error;
+          await requireSuccess(authClient.emailOtp.resetPassword({ email: address, otp, password }));
           goTo('signIn', 'Senha atualizada. Entre com sua nova senha.');
           await onSessionChange();
           break;
@@ -130,8 +137,7 @@ export function AuthForms({ unverifiedEmail, onSessionChange }: {
   function resend() {
     void run(async () => {
       if (step === 'verify') {
-        const result = await authClient.emailOtp.sendVerificationOtp({ email: email.trim(), type: 'email-verification' });
-        if (result.error) throw result.error;
+        await requireSuccess(authClient.emailOtp.sendVerificationOtp({ email: email.trim(), type: 'email-verification' }));
         setNotice('Enviamos outro código. Confira sua caixa de entrada.');
       } else {
         await sendResetCode();
