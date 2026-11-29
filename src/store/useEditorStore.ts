@@ -17,10 +17,25 @@ import {
 } from '../data/presets';
 
 const STORAGE_KEY = 'daily_studio_templates_v1';
+const DOC_STORAGE_KEY = 'daily_studio_doc_v2';
 const MAX_HISTORY = 50;
 
 function cloneDoc(doc: DesignDocument): DesignDocument {
   return JSON.parse(JSON.stringify(doc)) as DesignDocument;
+}
+
+function loadDocFromStorage(): DesignDocument | null {
+  try {
+    const raw = window.localStorage.getItem(DOC_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.layers)) {
+      return parsed as DesignDocument;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 function loadCustomTemplates(): SavedTemplate[] {
@@ -44,11 +59,14 @@ export interface HistoryState {
 }
 
 export function useEditorStore() {
-  const [history, setHistory] = useState<HistoryState>(() => ({
-    past: [],
-    present: createInitialDocument(),
-    future: [],
-  }));
+  const [history, setHistory] = useState<HistoryState>(() => {
+    const saved = loadDocFromStorage();
+    return {
+      past: [],
+      present: saved ?? createInitialDocument(),
+      future: [],
+    };
+  });
 
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
@@ -66,6 +84,14 @@ export function useEditorStore() {
       // Ignore storage quota issues for large data URLs
     }
   }, [customTemplates]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DOC_STORAGE_KEY, JSON.stringify(history.present));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [history.present]);
 
   const doc = history.present;
   const canUndo = history.past.length > 0;

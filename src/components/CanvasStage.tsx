@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Heart,
   Pause,
@@ -47,7 +47,6 @@ interface ActiveInteraction {
   startLayerY: number;
   startRotation: number;
   startFontSize?: number;
-  startWidth?: number;
   startScale?: number;
   startDistFromCenter?: number;
   startAngle?: number;
@@ -70,7 +69,8 @@ function getTextBoxStyles(layer: TextLayer): React.CSSProperties {
     lineHeight: layer.lineHeight,
     textAlign: layer.textAlign,
     color: layer.color,
-    width: `${layer.width}px`,
+    width: 'fit-content',
+    maxWidth: `${layer.width}px`,
     whiteSpace: 'pre-wrap',
     wordBreak: 'break-word',
   };
@@ -139,6 +139,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [snapGuideY, setSnapGuideY] = useState(false);
   const [rotatingAngle, setRotatingAngle] = useState<number | null>(null);
   const interactionRef = useRef<ActiveInteraction | null>(null);
+  const measuredElementsRef = useRef<
+    Map<HTMLElement, { layerId: string }>
+  >(new Map());
+  const [widgetSizes, setWidgetSizes] = useState<Map<string, { w: number; h: number }>>(
+    () => new Map()
+  );
 
   // Video playback bar state
   const [isPlaying, setIsPlaying] = useState(true);
@@ -152,6 +158,62 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   useEffect(() => {
     onEffectiveScaleChange(scale);
   }, [scale, onEffectiveScaleChange]);
+
+  // Measure widget content size via ResizeObserver.
+  // Parent divs use display:inline-flex so they naturally wrap content.
+  // We store the measured size for selection border alignment.
+  useLayoutEffect(() => {
+    const observers = new Map<HTMLElement, ResizeObserver>();
+
+    const handler = (entries: ResizeObserverEntry[]) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const w = Math.round(
+        entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width
+      );
+      const h = Math.round(
+        entry.contentBoxSize?.[0]?.blockSize ?? entry.contentRect.height
+      );
+
+      const info = measuredElementsRef.current.get(entry.target as HTMLElement);
+      if (!info) return;
+
+      setWidgetSizes((prev) => {
+        if (prev.get(info.layerId)?.w === w && prev.get(info.layerId)?.h === h) return prev;
+        const next = new Map(prev);
+        next.set(info.layerId, { w, h });
+        return next;
+      });
+    };
+
+    const elMap = measuredElementsRef.current;
+    for (const el of elMap.keys()) {
+      if (!observers.has(el)) {
+        const obs = new ResizeObserver(handler);
+        obs.observe(el);
+        observers.set(el, obs);
+      }
+    }
+
+    return () => {
+      for (const obs of observers.values()) {
+        obs.disconnect();
+      }
+      setWidgetSizes((prev) => {
+        const currentIds = new Set(doc.layers.map((l) => l.id));
+        const next = new Map(prev);
+        for (const [id] of next) {
+          if (!currentIds.has(id)) next.delete(id);
+        }
+        return next;
+      });
+      // Remove stale element refs for removed layers
+      const currentIds = new Set(doc.layers.map((l) => l.id));
+      for (const [el, info] of measuredElementsRef.current) {
+        if (!currentIds.has(info.layerId)) measuredElementsRef.current.delete(el);
+      }
+    };
+  }, [doc.layers]);
 
   // Measure available stage space cleanly via ResizeObserver
   useEffect(() => {
@@ -242,18 +304,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         const ratio = dist / Math.max(24, active.startDistFromCenter ?? 100);
         commitFirstMutation();
 
-        if (active.startFontSize !== undefined && active.startWidth !== undefined) {
+        if (active.startFontSize !== undefined) {
           const nextFontSize = Math.round(
             Math.min(180, Math.max(22, active.startFontSize * ratio))
           );
-          const nextWidth = Math.round(
-            Math.min(1020, Math.max(220, active.startWidth * ratio))
-          );
-          onUpdateLayer(
-            active.layerId,
-            { fontSize: nextFontSize, width: nextWidth },
-            false
-          );
+          onUpdateLayer(active.layerId, { fontSize: nextFontSize }, false);
         } else if (active.startScale !== undefined) {
           const nextScale = Number(
             Math.min(2.2, Math.max(0.45, active.startScale * ratio)).toFixed(3)
@@ -347,7 +402,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       startLayerY: layer.y,
       startRotation: layer.rotation,
       startFontSize: layer.type === 'text' ? layer.fontSize : undefined,
-      startWidth: layer.type === 'text' ? layer.width : undefined,
       startScale: layer.type === 'widget' ? layer.scale : undefined,
       startDistFromCenter: dist,
       hasMutated: false,
@@ -502,6 +556,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             if (!layer.visible) return null;
             const isSelected = !isExporting && selectedLayerId === layer.id;
             const isEditing = !isExporting && editingLayerId === layer.id;
+            const widgetSize = widgetSizes.get(layer.id);
+
+            const registerContent = (el: HTMLElement | null) => {
+              if (!el) return;
+              const prev = measuredElementsRef.current.get(el);
+              if (prev?.layerId === layer.id) return;
+              measuredElementsRef.current.set(el, { layerId: layer.id });
+            };
 
             return (
               <div
@@ -525,6 +587,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     : isEditing
                       ? 'text'
                       : 'grab',
+                  display: 'inline-flex',
+                  ...(widgetSize
+                    ? {
+                        width: `${widgetSize.w}px`,
+                        height: `${widgetSize.h}px`,
+                      }
+                    : {}),
                 }}
                 className="group"
               >
@@ -549,7 +618,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       className="resize-none overflow-hidden outline-none bg-transparent select-text"
                     />
                   ) : (
-                    <div style={getTextBoxStyles(layer)}>{layer.text}</div>
+                    <div style={getTextBoxStyles(layer)}>
+                      {layer.text}
+                    </div>
                   )
                 ) : (
                   <div
@@ -558,14 +629,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       transformOrigin: 'center center',
                     }}
                   >
-                    <WidgetRenderer
-                      layer={layer as WidgetLayer}
-                      isEditing={isEditing}
-                      onUpdateWidgetData={(patch) =>
-                        onUpdateLayer(layer.id, patch, true)
-                      }
-                      onFinishEdit={() => onStartEditing(null)}
-                    />
+                    <div
+                      ref={(el) => registerContent(el)}
+                    >
+                      <WidgetRenderer
+                        layer={layer as WidgetLayer}
+                        isEditing={isEditing}
+                        onUpdateWidgetData={(patch) =>
+                          onUpdateLayer(layer.id, patch, true)
+                        }
+                        onFinishEdit={() => onStartEditing(null)}
+                      />
+                    </div>
                   </div>
                 )}
 

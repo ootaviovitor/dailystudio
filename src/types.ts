@@ -17,7 +17,7 @@ export type TextStylePreset = 'clean' | 'solid' | 'glass' | 'neon';
 
 export type TextAlignment = 'left' | 'center' | 'right';
 
-export type WidgetType = 'clock' | 'question' | 'poll' | 'mention';
+export type WidgetType = 'clock' | 'check' | 'mention';
 
 export type WidgetTheme = 'light' | 'dark' | 'frosted' | 'gradient';
 
@@ -68,15 +68,8 @@ export interface ClockWidgetData {
   showDate: boolean;
 }
 
-export interface QuestionWidgetData {
-  prompt: string;
-  placeholder: string;
-}
-
-export interface PollWidgetData {
-  question: string;
-  optionA: string;
-  optionB: string;
+export interface CheckWidgetData {
+  text: string;
 }
 
 export interface MentionWidgetData {
@@ -86,8 +79,7 @@ export interface MentionWidgetData {
 
 export type WidgetData =
   | { widgetType: 'clock'; data: ClockWidgetData }
-  | { widgetType: 'question'; data: QuestionWidgetData }
-  | { widgetType: 'poll'; data: PollWidgetData }
+  | { widgetType: 'check'; data: CheckWidgetData }
   | { widgetType: 'mention'; data: MentionWidgetData };
 
 export interface WidgetLayer extends BaseLayer {
@@ -96,8 +88,7 @@ export interface WidgetLayer extends BaseLayer {
   scale: number; // 0.5 to 2.2
   theme: WidgetTheme;
   clock?: ClockWidgetData;
-  question?: QuestionWidgetData;
-  poll?: PollWidgetData;
+  check?: CheckWidgetData;
   mention?: MentionWidgetData;
 }
 

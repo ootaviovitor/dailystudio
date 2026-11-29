@@ -6,14 +6,13 @@ import {
   ArrowDownToLine,
   ArrowUpToLine,
   AtSign,
-  BarChart2,
+  CheckCircle2,
   Clock,
   Copy,
   Eye,
   EyeOff,
   Lock,
   MapPin,
-  MessageCircleQuestion,
   RotateCcw,
   Trash2,
   Type,
@@ -87,10 +86,8 @@ export const Inspector: React.FC<InspectorProps> = ({
     switch (layer.widgetType) {
       case 'clock':
         return <Clock size={13} className="shrink-0 text-[#A1A1AA]" />;
-      case 'question':
-        return <MessageCircleQuestion size={13} className="shrink-0 text-[#A1A1AA]" />;
-      case 'poll':
-        return <BarChart2 size={13} className="shrink-0 text-[#A1A1AA]" />;
+      case 'check':
+        return <CheckCircle2 size={13} className="shrink-0 text-[#A1A1AA]" />;
       case 'mention':
         return layer.mention?.kind === 'location' ? (
           <MapPin size={13} className="shrink-0 text-[#A1A1AA]" />
@@ -493,44 +490,27 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
       {/* Size & Alignment */}
       <div className="space-y-3">
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[#8E8E93]">Tamanho</span>
-            <span className="font-ui-mono text-[#E4E4E7]">{layer.fontSize}px</span>
-          </div>
-          <input
-            type="range"
-            min={24}
-            max={160}
-            step={1}
-            value={layer.fontSize}
-            onPointerDown={() => onRecordSnapshot(doc)}
-            onChange={(e) =>
-              onUpdate({ fontSize: Number(e.target.value) }, false)
-            }
-            className="studio-slider"
-          />
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="text-[#8E8E93]">Tamanho</span>
+          <span className="font-ui-mono text-[#E4E4E7]">{layer.fontSize}px</span>
         </div>
+        <input
+          type="range"
+          min={24}
+          max={160}
+          step={1}
+          value={layer.fontSize}
+          onPointerDown={() => onRecordSnapshot(doc)}
+          onChange={(e) =>
+            onUpdate({ fontSize: Number(e.target.value) }, false)
+          }
+          className="studio-slider"
+        />
+      </div>
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[#8E8E93]">Largura da caixa</span>
-            <span className="font-ui-mono text-[#E4E4E7]">{layer.width}px</span>
-          </div>
-          <input
-            type="range"
-            min={240}
-            max={1000}
-            step={10}
-            value={layer.width}
-            onPointerDown={() => onRecordSnapshot(doc)}
-            onChange={(e) => onUpdate({ width: Number(e.target.value) }, false)}
-            className="studio-slider"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1">
-            <span className="text-[11px] text-[#8E8E93]">Alinhamento</span>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1">
+          <span className="text-[11px] text-[#8E8E93]">Alinhamento</span>
             <div className="grid grid-cols-3 gap-1 bg-[#18181B] border border-[#27272A] rounded-lg p-0.5">
               {(
                 [
@@ -582,7 +562,7 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
             </div>
           </div>
         </div>
-      </div>
+        </div>
 
       {/* Text Color */}
       <div className="space-y-1.5">
@@ -813,88 +793,21 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
         </>
       )}
 
-      {/* Question Specific Fields */}
-      {layer.widgetType === 'question' && layer.question && (
-        <>
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-[#8E8E93]">
-              Título da caixinha
-            </label>
-            <textarea
-              rows={2}
-              value={layer.question.prompt}
-              onChange={(e) =>
-                onUpdate(
-                  { question: { ...layer.question!, prompt: e.target.value } },
-                  true
-                )
-              }
-              className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-2 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none resize-none"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-[#8E8E93]">
-              Texto do campo de resposta
-            </label>
-            <input
-              type="text"
-              value={layer.question.placeholder}
-              onChange={(e) =>
-                onUpdate(
-                  {
-                    question: {
-                      ...layer.question!,
-                      placeholder: e.target.value,
-                    },
-                  },
-                  true
-                )
-              }
-              className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
-            />
-          </div>
-        </>
-      )}
-
-      {/* Poll Specific Fields */}
-      {layer.widgetType === 'poll' && layer.poll && (
-        <>
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-[#8E8E93]">
-              Pergunta da enquete
-            </label>
-            <input
-              type="text"
-              value={layer.poll.question}
-              onChange={(e) =>
-                onUpdate({ poll: { ...layer.poll!, question: e.target.value } }, true)
-              }
-              className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-[#8E8E93]">Opção A</label>
-            <input
-              type="text"
-              value={layer.poll.optionA}
-              onChange={(e) =>
-                onUpdate({ poll: { ...layer.poll!, optionA: e.target.value } }, true)
-              }
-              className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-[#8E8E93]">Opção B</label>
-            <input
-              type="text"
-              value={layer.poll.optionB}
-              onChange={(e) =>
-                onUpdate({ poll: { ...layer.poll!, optionB: e.target.value } }, true)
-              }
-              className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
-            />
-          </div>
-        </>
+      {/* Check Widget Specific Fields */}
+      {layer.widgetType === 'check' && layer.check && (
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-medium text-[#8E8E93]">
+            Texto do check
+          </label>
+          <input
+            type="text"
+            value={layer.check.text}
+            onChange={(e) =>
+              onUpdate({ check: { ...layer.check!, text: e.target.value } }, true)
+            }
+            className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
+          />
+        </div>
       )}
 
       {/* Mention / Location Specific Fields */}

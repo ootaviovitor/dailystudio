@@ -3,12 +3,12 @@ import {
   AtSign,
   BarChart2,
   BookmarkPlus,
+  CheckCircle2,
   Clock,
   Film,
   Image as ImageIcon,
   LayoutGrid,
   LayoutTemplate,
-  MessageCircleQuestion,
   Plus,
   Trash2,
   Type,
@@ -480,39 +480,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     ),
                   },
                   {
-                    type: 'question' as WidgetType,
-                    title: 'Caixa de Perguntas',
-                    desc: 'Card editável com campo de resposta e temas Claro, Escuro ou Gradiente.',
-                    icon: MessageCircleQuestion,
+                    type: 'check' as WidgetType,
+                    title: 'Check de Treino',
+                    desc: 'Check com texto editável para marcar treinos concluídos.',
+                    icon: CheckCircle2,
                     preview: (
-                      <div className="w-full max-w-[170px] rounded-lg bg-[#222226] border border-[#323238] p-2 text-center">
-                        <div className="text-[10px] font-semibold text-[#F4F4F5]">
-                          Me pergunte algo...
-                        </div>
-                        <div className="mt-1.5 rounded bg-[#141417] py-1 text-[9px] text-[#71717A]">
-                          Digite sua resposta...
-                        </div>
-                      </div>
-                    ),
-                  },
-                  {
-                    type: 'poll' as WidgetType,
-                    title: 'Enquete',
-                    desc: 'Pergunta no topo com 2 botões em pílula totalmente personalizáveis.',
-                    icon: BarChart2,
-                    preview: (
-                      <div className="w-full max-w-[170px] rounded-lg bg-[#222226] border border-[#323238] overflow-hidden">
-                        <div className="bg-[#2B2B31] py-1 text-center text-[9px] font-semibold text-[#F4F4F5]">
-                          Qual você prefere?
-                        </div>
-                        <div className="p-1.5 space-y-1">
-                          <div className="rounded-full bg-[#18181B] px-2 py-0.5 text-[9px] text-[#D4D4D8]">
-                            A · Opção 1
-                          </div>
-                          <div className="rounded-full bg-[#18181B] px-2 py-0.5 text-[9px] text-[#D4D4D8]">
-                            B · Opção 2
-                          </div>
-                        </div>
+                      <div className="flex items-center gap-2.5">
+                        <CheckCircle2 size={22} className="shrink-0 text-green-400" />
+                        <span className="text-[11px] font-bold text-[#F4F4F5]">
+                          Treino concluído!
+                        </span>
                       </div>
                     ),
                   },

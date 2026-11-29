@@ -236,29 +236,15 @@ export function createWidgetLayer(widgetType: WidgetType): WidgetLayer {
           showDate: true,
         },
       };
-    case 'question':
+    case 'check':
       return {
         ...base,
-        name: 'Caixa de Perguntas',
-        widgetType: 'question',
+        name: 'Check de Treino',
+        widgetType: 'check',
         y: 1060,
         theme: 'dark',
-        question: {
-          prompt: 'Me pergunte algo sobre minha rotina...',
-          placeholder: 'Digite sua resposta...',
-        },
-      };
-    case 'poll':
-      return {
-        ...base,
-        name: 'Enquete',
-        widgetType: 'poll',
-        y: 1120,
-        theme: 'dark',
-        poll: {
-          question: 'Qual o melhor turno para produzir?',
-          optionA: 'Madrugada silenciosa',
-          optionB: 'Manhã com café',
+        check: {
+          text: 'Treino concluído!',
         },
       };
     case 'mention':
@@ -278,7 +264,7 @@ export function createWidgetLayer(widgetType: WidgetType): WidgetLayer {
 
 export function createInitialDocument(): DesignDocument {
   return {
-    projectName: 'Rotina de Foco',
+    projectName: 'Sem título',
     background: {
       type: 'gradient',
       color: '#09090B',
@@ -291,100 +277,19 @@ export function createInitialDocument(): DesignDocument {
       overlayOpacity: 0.15,
       overlayColor: '#000000',
     },
-    layers: [
-      {
-        id: 'init_clock',
-        type: 'widget',
-        name: 'Relógio',
-        widgetType: 'clock',
-        x: 540,
-        y: 520,
-        rotation: 0,
-        opacity: 1,
-        visible: true,
-        locked: false,
-        scale: 1.05,
-        theme: 'frosted',
-        clock: {
-          mode: 'auto',
-          manualTime: '06:26',
-          visual: 'retro',
-          showDate: true,
-        },
-      },
-      {
-        id: 'init_title',
-        type: 'text',
-        name: 'Título Principal',
-        x: 540,
-        y: 940,
-        rotation: 0,
-        opacity: 1,
-        visible: true,
-        locked: false,
-        text: 'Menos ruído.\nMais execução.',
-        fontFamily: 'Playfair Display',
-        fontSize: 96,
-        fontWeight: 700,
-        width: 840,
-        textAlign: 'center',
-        color: '#F4F4F5',
-        backgroundColor: '#18181B',
-        stylePreset: 'clean',
-        lineHeight: 1.12,
-      },
-      {
-        id: 'init_subtitle',
-        type: 'text',
-        name: 'Subtítulo Vidro',
-        x: 540,
-        y: 1210,
-        rotation: 0,
-        opacity: 0.92,
-        visible: true,
-        locked: false,
-        text: 'BLOCO 01 · DEEP WORK SEM DISTRAÇÕES',
-        fontFamily: 'Space Mono',
-        fontSize: 30,
-        fontWeight: 400,
-        width: 760,
-        textAlign: 'center',
-        color: '#E4E4E7',
-        backgroundColor: '#18181B',
-        stylePreset: 'glass',
-        lineHeight: 1.35,
-      },
-      {
-        id: 'init_loc',
-        type: 'widget',
-        name: 'Localização',
-        widgetType: 'mention',
-        x: 540,
-        y: 1470,
-        rotation: 0,
-        opacity: 0.9,
-        visible: true,
-        locked: false,
-        scale: 0.95,
-        theme: 'dark',
-        mention: {
-          kind: 'location',
-          label: 'ESTÚDIO DE TRABALHO',
-        },
-      },
-    ],
+    layers: [],
   };
 }
 
 export const BUILT_IN_TEMPLATES: SavedTemplate[] = [
   {
     id: 'tpl_caixinha',
-    name: 'Caixinha do Dia',
-    subtitle: 'Interação direta com audiência',
+    name: 'Rotina Diária',
+    subtitle: 'Checklist de hábitos e foco',
     builtIn: true,
     createdAt: 1,
     document: {
-      projectName: 'Caixinha do Dia',
+      projectName: 'Rotina Diária',
       background: {
         type: 'gradient',
         color: '#09090B',
@@ -438,10 +343,10 @@ export const BUILT_IN_TEMPLATES: SavedTemplate[] = [
           lineHeight: 1.18,
         },
         {
-          id: 'tpl_c_q',
+          id: 'tpl_c_check',
           type: 'widget',
-          name: 'Caixa de Perguntas',
-          widgetType: 'question',
+          name: 'Check de Treino',
+          widgetType: 'check',
           x: 540,
           y: 1120,
           rotation: 0,
@@ -449,10 +354,9 @@ export const BUILT_IN_TEMPLATES: SavedTemplate[] = [
           visible: true,
           locked: false,
           scale: 1.05,
-          theme: 'light',
-          question: {
-            prompt: 'Mande sua dúvida sobre rotina, setup ou projetos',
-            placeholder: 'Escreva aqui...',
+          theme: 'dark',
+          check: {
+            text: 'Treino concluído!',
           },
         },
       ],
@@ -460,12 +364,12 @@ export const BUILT_IN_TEMPLATES: SavedTemplate[] = [
   },
   {
     id: 'tpl_dica',
-    name: 'Dica Rápida',
-    subtitle: 'Editorial claro com enquete',
+    name: 'Foco do Dia',
+    subtitle: 'Dica rápida com check de produtividade',
     builtIn: true,
     createdAt: 2,
     document: {
-      projectName: 'Dica Rápida',
+      projectName: 'Foco do Dia',
       background: {
         type: 'gradient',
         color: '#E4E4E7',
@@ -522,10 +426,10 @@ export const BUILT_IN_TEMPLATES: SavedTemplate[] = [
           lineHeight: 1.18,
         },
         {
-          id: 'tpl_d_poll',
+          id: 'tpl_d_check',
           type: 'widget',
-          name: 'Enquete',
-          widgetType: 'poll',
+          name: 'Check de Treino',
+          widgetType: 'check',
           x: 540,
           y: 1220,
           rotation: 0,
@@ -534,10 +438,8 @@ export const BUILT_IN_TEMPLATES: SavedTemplate[] = [
           locked: false,
           scale: 1,
           theme: 'dark',
-          poll: {
-            question: 'Você consegue trabalhar sem checar o celular?',
-            optionA: 'Sim, modo avião sempre',
-            optionB: 'Ainda estou tentando',
+          check: {
+            text: 'Sessão de foco completada!',
           },
         },
       ],

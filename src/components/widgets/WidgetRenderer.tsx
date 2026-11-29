@@ -1,8 +1,7 @@
 import React from 'react';
 import { WidgetLayer } from '../../types';
+import { CheckWidget } from './CheckWidget';
 import { ClockWidget } from './ClockWidget';
-import { QuestionWidget } from './QuestionWidget';
-import { PollWidget } from './PollWidget';
 import { MentionWidget } from './MentionWidget';
 
 interface WidgetRendererProps {
@@ -32,28 +31,15 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
           onFinishEdit={onFinishEdit}
         />
       );
-    case 'question':
-      if (!layer.question) return null;
+    case 'check':
+      if (!layer.check) return null;
       return (
-        <QuestionWidget
-          data={layer.question}
+        <CheckWidget
+          data={layer.check}
           theme={layer.theme}
           isEditing={isEditing}
           onChange={(patch) =>
-            onUpdateWidgetData({ question: { ...layer.question!, ...patch } })
-          }
-          onFinishEdit={onFinishEdit}
-        />
-      );
-    case 'poll':
-      if (!layer.poll) return null;
-      return (
-        <PollWidget
-          data={layer.poll}
-          theme={layer.theme}
-          isEditing={isEditing}
-          onChange={(patch) =>
-            onUpdateWidgetData({ poll: { ...layer.poll!, ...patch } })
+            onUpdateWidgetData({ check: { ...layer.check!, ...patch } })
           }
           onFinishEdit={onFinishEdit}
         />
