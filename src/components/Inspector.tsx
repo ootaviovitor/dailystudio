@@ -3,6 +3,12 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignStartVertical,
   ArrowDownToLine,
   ArrowUpToLine,
   AtSign,
@@ -23,7 +29,7 @@ import {
 import {
   BackgroundConfig,
   ClockVisual,
-  DesignDocument,
+  ScreenContent,
   FontFamilyName,
   Layer,
   LayerWidth,
@@ -48,22 +54,34 @@ import {
   MIN_FONT_SIZE,
   MIN_WIDGET_SCALE,
 } from '../utils/layerGeometry';
+import type { Alignment } from '../utils/layerAlignment';
 
 interface InspectorProps {
-  doc: DesignDocument;
+  doc: ScreenContent;
   selectedLayer: Layer | null;
+  selectedLayerIds: string[];
+  onAlignLayers: (alignment: Alignment) => void;
   selectedWidth?: LayerWidth;
   onSaveFavorite: (layer: Layer) => Promise<boolean>;
-  onSelectLayer: (id: string | null) => void;
+  onSelectLayer: (id: string | null, extend?: boolean) => void;
   onUpdateBackground: (patch: Partial<BackgroundConfig>, recordHistory?: boolean) => void;
   onUpdateLayer: (id: string, patch: Partial<Layer>, recordHistory?: boolean) => void;
-  onRecordSnapshot: (snapshot: DesignDocument) => void;
+  onRecordSnapshot: (snapshot: ScreenContent) => void;
   onMoveLayerOrder: (id: string, dir: 'up' | 'down' | 'front' | 'back') => void;
   onDuplicateLayer: (id: string) => void;
   onDeleteLayer: (id: string) => void;
   onToggleVisibility: (id: string) => void;
   onToggleLock: (id: string) => void;
 }
+
+const ALIGNMENT_OPTIONS = [
+  { alignment: 'left', label: 'Alinhar à esquerda', icon: AlignStartVertical },
+  { alignment: 'centerX', label: 'Centralizar na horizontal', icon: AlignCenterVertical },
+  { alignment: 'right', label: 'Alinhar à direita', icon: AlignEndVertical },
+  { alignment: 'top', label: 'Alinhar no topo', icon: AlignStartHorizontal },
+  { alignment: 'centerY', label: 'Centralizar na vertical', icon: AlignCenterHorizontal },
+  { alignment: 'bottom', label: 'Alinhar pela base', icon: AlignEndHorizontal },
+] as const;
 
 const THEME_OPTIONS: { id: WidgetTheme; label: string }[] = [
   { id: 'light', label: 'Claro' },
@@ -88,6 +106,8 @@ const TEXT_PRESETS: { id: TextStylePreset; label: string }[] = [
 export const Inspector: React.FC<InspectorProps> = ({
   doc,
   selectedLayer,
+  selectedLayerIds,
+  onAlignLayers,
   selectedWidth,
   onSaveFavorite,
   onSelectLayer,
@@ -101,6 +121,11 @@ export const Inspector: React.FC<InspectorProps> = ({
   onToggleLock,
 }) => {
   const layersTopFirst = [...doc.layers].reverse();
+  const isMultiSelection = selectedLayerIds.length > 1;
+  const alignmentAnchor = doc.layers.find((layer) => layer.id === selectedLayerIds[0]);
+  const canAlign = doc.layers.some((layer) =>
+    layer.visible && !layer.locked && selectedLayerIds.slice(1).includes(layer.id)
+  );
 
   const renderLayerIcon = (layer: Layer) => {
     if (layer.type === 'text') return <Type size={13} className="shrink-0 text-[#A1A1AA]" />;
@@ -135,11 +160,11 @@ export const Inspector: React.FC<InspectorProps> = ({
   };
 
   return (
-    <aside className="w-[296px] xl:w-[312px] h-full shrink-0 bg-[#111113] border-l border-[#1F1F23] flex flex-col select-none z-20 overflow-hidden">
+    <aside className="w-56 lg:w-[296px] xl:w-[312px] h-full shrink-0 bg-[#111113] border-l border-[#1F1F23] flex flex-col select-none z-20 overflow-hidden">
       {/* Contextual Inspector Header */}
       <div className="px-4 py-3.5 border-b border-[#1F1F23] flex items-center justify-between shrink-0">
         <h2 className="text-xs font-semibold text-[#F4F4F5] tracking-tight">
-          {!selectedLayer
+          {isMultiSelection ? `${selectedLayerIds.length} camadas selecionadas` : !selectedLayer
             ? 'Propriedades do Fundo'
             : selectedLayer.type === 'text'
               ? 'Propriedades do Texto'
@@ -152,8 +177,31 @@ export const Inspector: React.FC<InspectorProps> = ({
 
       {/* Scrollable Contextual Controls */}
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
+        {isMultiSelection && alignmentAnchor && (
+          <section className="space-y-2" aria-label="Alinhar camadas">
+            <h3 className="text-xs font-semibold text-[#E4E4E7]">Alinhar camadas</h3>
+            <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-6">
+              {ALIGNMENT_OPTIONS.map(({ alignment, label, icon: Icon }) => (
+                <button
+                  key={alignment}
+                  type="button"
+                  aria-label={label}
+                  title={label}
+                  onClick={() => onAlignLayers(alignment)}
+                  disabled={!canAlign}
+                  className="grid h-8 place-items-center rounded-md border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-zinc-200 disabled:opacity-40"
+                >
+                  <Icon size={16} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+            <p className="truncate text-xs text-zinc-400" title={getLayerDisplayName(alignmentAnchor)}>
+              Referência · {getLayerDisplayName(alignmentAnchor)}
+            </p>
+          </section>
+        )}
         {/* CASE 1: NO SELECTION -> BACKGROUND SETTINGS */}
-        {!selectedLayer && (
+        {!selectedLayer && !isMultiSelection && (
           <>
             {(doc.background.type === 'image' || doc.background.type === 'video') && (
               <div className="space-y-4 pb-4 border-b border-[#1F1F23]">
@@ -381,21 +429,28 @@ export const Inspector: React.FC<InspectorProps> = ({
             </div>
           ) : (
             layersTopFirst.map((layer) => {
-              const isSelected = selectedLayer?.id === layer.id;
+              const isSelected = selectedLayerIds.includes(layer.id);
               return (
                 <div
                   key={layer.id}
-                  onClick={() => onSelectLayer(layer.id)}
                   className={`group flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[#222226] text-[#FFFFFF]'
                       : 'text-[#A1A1AA] hover:bg-[#18181B] hover:text-[#E4E4E7]'
                   } ${!layer.visible ? 'opacity-45' : ''}`}
                 >
-                  {renderLayerIcon(layer)}
-                  <span className="flex-1 truncate text-[11px] font-medium">
-                    {getLayerDisplayName(layer)}
-                  </span>
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    title={layer.visible ? 'Shift + clique para selecionar várias camadas' : undefined}
+                    onClick={(event) => {
+                      if (!event.shiftKey || layer.visible) onSelectLayer(layer.id, event.shiftKey);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-zinc-300"
+                  >
+                    {renderLayerIcon(layer)}
+                    <span className="truncate text-[11px] font-medium">{getLayerDisplayName(layer)}</span>
+                  </button>
 
                   <div className="flex items-center gap-0.5 shrink-0">
                     <button
@@ -449,10 +504,10 @@ export const Inspector: React.FC<InspectorProps> = ({
 /* ---------- Sub-component: Text Inspector Controls ---------- */
 
 interface TextInspectorControlsProps {
-  doc: DesignDocument;
+  doc: ScreenContent;
   layer: TextLayer;
   onUpdate: (patch: Partial<TextLayer>, recordHistory?: boolean) => void;
-  onRecordSnapshot: (snapshot: DesignDocument) => void;
+  onRecordSnapshot: (snapshot: ScreenContent) => void;
   onMoveOrder: (dir: 'up' | 'down' | 'front' | 'back') => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -694,10 +749,10 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
 /* ---------- Sub-component: Widget Inspector Controls ---------- */
 
 interface WidgetInspectorControlsProps {
-  doc: DesignDocument;
+  doc: ScreenContent;
   layer: WidgetLayer;
   onUpdate: (patch: Partial<WidgetLayer>, recordHistory?: boolean) => void;
-  onRecordSnapshot: (snapshot: DesignDocument) => void;
+  onRecordSnapshot: (snapshot: ScreenContent) => void;
   onMoveOrder: (dir: 'up' | 'down' | 'front' | 'back') => void;
   onDuplicate: () => void;
   onDelete: () => void;

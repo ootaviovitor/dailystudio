@@ -93,7 +93,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Narrow Vertical Icon Rail */}
       <nav
         aria-label="Ferramentas do estúdio"
-        className="w-[68px] bg-[#0D0D0F] border-r border-[#1F1F23] flex flex-col items-center py-3 gap-1.5"
+        className="w-[60px] lg:w-[68px] bg-[#0D0D0F] border-r border-[#1F1F23] flex flex-col items-center py-3 gap-1.5"
       >
         {RAIL_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -118,7 +118,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       {/* Expandable Tool Drawer */}
-      <div className="w-[276px] xl:w-[292px] bg-[#111113] border-r border-[#1F1F23] flex flex-col h-full overflow-hidden">
+      <div className="w-48 lg:w-[276px] xl:w-[292px] bg-[#111113] border-r border-[#1F1F23] flex flex-col h-full overflow-hidden">
         <div className="px-4 py-3.5 border-b border-[#1F1F23] shrink-0">
           <h2 className="text-xs font-semibold text-[#F4F4F5] tracking-tight">
             {activeTab === 'media' && 'Mídia e Fundo'}

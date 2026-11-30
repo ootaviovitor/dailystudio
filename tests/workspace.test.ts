@@ -2,24 +2,64 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handleEditorRequest } from '../api/editor.ts';
 import { createInitialDocument, createWidgetLayer } from '../src/data/presets.ts';
-import { queueItem, receiveSnapshot, type WorkspaceData } from '../src/store/workspaceData.ts';
-import { montageDocument, syncRequestSchema, type EditorSnapshot } from '../src/store/workspaceModel.ts';
+import { mergeProjectChanges, queueItem, receiveSnapshot, upgradeWorkspace, type WorkspaceData } from '../src/store/workspaceData.ts';
+import { montageProject, projectFromDocument, snapshotSchema, syncRequestSchema, type EditorSnapshot } from '../src/store/workspaceModel.ts';
 
 function workspace(): WorkspaceData {
-  return { generation: 0, document: createInitialDocument(), section: 'favorites', revision: 0, pending: [], favorites: [], templates: [] };
+  return { generation: 0, document: projectFromDocument(createInitialDocument()), section: 'favorites', revision: 0, pending: [], favorites: [], templates: [] };
 }
 
-test('the synced montage retains framing and a media reference without the file or its name', () => {
+test('the synced project retains independent framing and media references without the files or their names', () => {
   const doc = createInitialDocument();
   doc.background = { ...doc.background, type: 'image', mediaUrl: 'data:image/png;base64,eA==',
     mediaName: 'my-photo.png', localMediaId: 'photo-1', scale: 1.4, offsetY: 23 };
-  assert.equal(syncRequestSchema.safeParse({ draft: { id: 'draft', baseRevision: 0, document: doc }, items: [] }).success, false);
-  const synced = montageDocument(doc);
-  assert.equal(synced.background.mediaUrl, null);
-  assert.equal(synced.background.mediaName, null);
-  assert.equal(synced.background.localMediaId, 'photo-1');
-  assert.equal(synced.background.offsetY, 23);
-  assert.equal(synced.background.scale, 1.4);
+  const project = projectFromDocument(doc);
+  project.screens.push({
+    ...project.screens[0], id: 'screen-2', name: 'Tela 2',
+    background: { ...doc.background, localMediaId: 'photo-2', offsetY: -19, scale: 1.1 },
+  });
+  const request = { draft: { id: 'draft', baseRevision: 0, document: project }, items: [] };
+  assert.equal(syncRequestSchema.safeParse(request).success, false);
+  const synced = montageProject(project);
+  syncRequestSchema.parse({ ...request, draft: { ...request.draft, document: synced } });
+  assert.deepEqual(synced.screens.map(({ background }) =>
+    [background.mediaUrl, background.mediaName, background.localMediaId, background.offsetY, background.scale]
+  ), [[null, null, 'photo-1', 23, 1.4], [null, null, 'photo-2', -19, 1.1]]);
+});
+
+test('legacy stored projects, drafts and conflicts open on the same screen and legacy writes are rejected', () => {
+  const { document: _project, ...legacyFields } = workspace();
+  const document = createInitialDocument();
+  document.background = { ...document.background, type: 'video', localMediaId: 'clip', offsetX: -10 };
+  document.layers.push(createWidgetLayer('clock'));
+  const accountDocument = { ...document, projectName: 'Conta' };
+  const migrated = upgradeWorkspace({
+    ...legacyFields, revision: 3, document,
+    draft: { id: 'draft', baseRevision: 2, document },
+    conflict: { revision: 3, document: accountDocument },
+  });
+  const remote = snapshotSchema.parse({
+    document: accountDocument, documentMutation: 'server', revision: 3, favorites: [], templates: [],
+  });
+  assert.deepEqual(migrated.conflict?.document, remote.document);
+  assert.deepEqual(migrated.draft, { id: 'draft', baseRevision: 2, document: migrated.document });
+  assert.deepEqual(migrated.document.screens[0], {
+    id: 'screen-1', name: 'Tela 1', background: document.background, layers: document.layers,
+  });
+  assert.equal(syncRequestSchema.safeParse({
+    draft: { id: 'draft', baseRevision: 2, document }, items: [],
+  }).success, false);
+});
+
+test('an edit from one tab preserves edits and screen order saved by another tab', () => {
+  const { document: base } = workspace();
+  const first = base.screens[0];
+  const second = { ...first, id: 'screen-2', name: 'Tela 2' };
+  base.screens.push(second);
+  const edited = { ...base, screens: [{ ...first, layers: [createWidgetLayer('clock')] }, second] };
+  const latest = { ...base, screens: [{ ...second, name: 'Vídeo', layers: [createWidgetLayer('check')] }, first] };
+  const merged = mergeProjectChanges(base, edited, latest);
+  assert.deepEqual(merged.screens, [latest.screens[0], edited.screens[0]]);
 });
 
 test('a conflict preserves the local document and the browser section', () => {
@@ -27,13 +67,16 @@ test('a conflict preserves the local document and the browser section', () => {
   local.document.projectName = 'Local';
   local.draft = { id: 'local', baseRevision: 0, document: local.document };
   const remote: EditorSnapshot = {
-    document: { ...createInitialDocument(), projectName: 'Conta' }, revision: 1, documentMutation: 'remote',
+    document: { ...local.document, projectName: 'Conta', screens: [...local.document.screens,
+      { ...local.document.screens[0], id: 'screen-2', name: 'Outra tela' }] }, revision: 1, documentMutation: 'remote',
     favorites: [], templates: [],
   };
   const next = receiveSnapshot(local, remote, { items: [] });
   assert.equal(next.document.projectName, 'Local');
   assert.equal(next.conflict?.document.projectName, 'Conta');
   assert.equal(next.conflict?.revision, 1);
+  assert.equal(next.conflict?.document.screens.length, 2);
+  assert.equal(next.document.screens.length, 1);
   assert.equal(next.section, 'favorites');
   assert.equal(next.draft?.baseRevision, 0);
 });

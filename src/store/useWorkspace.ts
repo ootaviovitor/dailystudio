@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { DesignDocument, FavoriteLayer, SavedTemplate, SidebarTab } from '../types';
-import { montageDocument, snapshotSchema } from './workspaceModel';
+import type { FavoriteLayer, SavedTemplate, SidebarTab, StoryProject } from '../types';
+import { montageProject, snapshotSchema } from './workspaceModel';
 import {
-  loadWorkspace, queueItem, queueTemplate, readWorkspace, receiveSnapshot, sameDocument,
+  loadWorkspace, mergeProjectChanges, queueItem, queueTemplate, readWorkspace, receiveSnapshot, sameProject,
   updateWorkspace, type WorkspaceData,
 } from './workspaceData';
 
@@ -66,10 +66,12 @@ export function useWorkspace(account: string, canSync: boolean) {
   const changeSection = useCallback((section: SidebarTab) =>
     commit((previous) => ({ ...previous, section })), [commit]);
 
-  const saveDocument = useCallback((document: DesignDocument, basedOn: DesignDocument, observedRevision: number) => commit((previous) => {
-    const montage = montageDocument(document);
-    if (sameDocument(previous.document, montage)) return previous;
-    const diverged = !previous.draft && observedRevision !== previous.revision && !sameDocument(previous.document, basedOn);
+  const saveDocument = useCallback((document: StoryProject, basedOn: StoryProject, observedRevision: number) => commit((previous) => {
+    const base = montageProject(basedOn);
+    const edited = montageProject(document);
+    const diverged = !previous.draft && observedRevision !== previous.revision && !sameProject(previous.document, base);
+    const montage = diverged ? edited : mergeProjectChanges(base, edited, previous.document);
+    if (sameProject(previous.document, montage)) return previous;
     return {
       ...previous,
       document: montage,

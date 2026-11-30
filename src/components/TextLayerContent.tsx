@@ -101,7 +101,7 @@ export function TextLayerContent({ layer, canvasScale, isEditing, onChange, onFi
     layer.fontFamily, layer.fontWeight, layer.lineHeight, layer.textAlign, layer.width, layer.manualWidth, isNeon]);
 
   return (
-    <div ref={boxRef} className="relative" style={{
+    <div ref={boxRef} data-text-layer-content className="relative" style={{
       ...getLayerLayoutWidth(layer),
       padding: `${paddingY}px ${paddingX}px`,
       fontFamily: `"${layer.fontFamily}", sans-serif`,

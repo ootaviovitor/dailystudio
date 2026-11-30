@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FOCUS_SCENE_PHOTOS } from '../data/presets.ts';
-import type { DesignDocument, SavedTemplate } from '../types.ts';
+import type { DesignDocument, SavedTemplate, ScreenContent, StoryProject } from '../types.ts';
 
 const id = z.string().regex(/^[\w-]{1,128}$/);
 const baseLayer = z.object({
@@ -37,8 +37,7 @@ export function isBuiltInMedia(url: string | null): boolean {
   return url !== null && builtInMedia.has(url);
 }
 
-export const documentSchema = z.object({
-  projectName: z.string(),
+const contentSchema = z.object({
   background: z.object({
     type: z.enum(['solid', 'gradient', 'image', 'video']),
     color: z.string(),
@@ -52,6 +51,25 @@ export const documentSchema = z.object({
   layers: z.array(layer),
 });
 
+export const documentSchema = contentSchema.extend({ projectName: z.string() });
+
+export const projectSchema = z.object({
+  version: z.literal(2),
+  projectName: z.string(),
+  screens: z.array(contentSchema.extend({ id, name: z.string().trim().min(1) })).min(1)
+    .refine((screens) => new Set(screens.map((screen) => screen.id)).size === screens.length),
+});
+
+export function projectFromDocument(document: DesignDocument): StoryProject {
+  const { projectName, background, layers } = document;
+  return { version: 2, projectName, screens: [{ id: 'screen-1', name: 'Tela 1', background, layers }] };
+}
+
+const readableProjectSchema = z.union([
+  projectSchema,
+  documentSchema.strict().transform(projectFromDocument),
+]);
+
 export const templateSchema = z.object({
   id, name: z.string(), subtitle: z.string(), createdAt: z.number(), document: documentSchema,
 });
@@ -64,12 +82,12 @@ export const itemChangeSchema = z.discriminatedUnion('kind', [
 
 const revision = z.number().int().nonnegative();
 export const syncRequestSchema = z.object({
-  draft: z.object({ id, baseRevision: revision, document: documentSchema }).optional(),
+  draft: z.object({ id, baseRevision: revision, document: projectSchema }).optional(),
   items: z.array(itemChangeSchema).max(25),
 });
 
 export const snapshotSchema = z.object({
-  document: documentSchema.nullable(),
+  document: readableProjectSchema.nullable(),
   revision,
   documentMutation: id.nullable(),
   favorites: z.array(favoriteSchema),
@@ -80,16 +98,27 @@ export type ItemChange = z.infer<typeof itemChangeSchema>;
 export type EditorSnapshot = z.infer<typeof snapshotSchema>;
 export type SyncRequest = z.infer<typeof syncRequestSchema>;
 
-export function montageDocument(document: DesignDocument): DesignDocument {
+export function montageContent(document: ScreenContent): ScreenContent {
   const { background } = document;
   const preset = background.type === 'image' && !background.localMediaId && isBuiltInMedia(background.mediaUrl);
-  return documentSchema.parse({
+  return contentSchema.parse({
     ...document,
     background: {
       ...background,
       mediaUrl: preset ? background.mediaUrl : null,
       mediaName: preset ? background.mediaName : null,
     },
+  });
+}
+
+export function montageDocument(document: DesignDocument): DesignDocument {
+  return { ...montageContent(document), projectName: document.projectName };
+}
+
+export function montageProject(project: StoryProject): StoryProject {
+  return projectSchema.parse({
+    ...project,
+    screens: project.screens.map((screen) => ({ ...screen, ...montageContent(screen) })),
   });
 }
 

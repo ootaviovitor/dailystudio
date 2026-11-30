@@ -1,19 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEditorStore } from './store/useEditorStore';
 import { useWorkspace, type WorkspaceController } from './store/useWorkspace';
 import { readMedia, writeMedia } from './store/workspaceData';
 import { AuthScreen, primaryButton } from './auth/AuthScreen';
 import { Topbar } from './components/Topbar';
+import { ScreenBar } from './components/ScreenBar';
 import { Sidebar } from './components/Sidebar';
 import { CanvasStage } from './components/CanvasStage';
 import { Inspector } from './components/Inspector';
 import { ExportModal } from './components/ExportModal';
-import { ExportProgressState, LayerWidth } from './types';
+import type { AccountProfile, ExportProgressState, LayerWidth, StoryScreen } from './types';
 import {
+  exportFileBase,
   exportStageAsPng,
   exportStageAsVideo,
   getPreferredVideoMime,
 } from './utils/exporter';
+import { measureLayerBounds, type Alignment } from './utils/layerAlignment';
 
 function isTypingInField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -34,6 +37,7 @@ const INITIAL_EXPORT_STATE: ExportProgressState = {
 
 type AppProps = {
   userId: string;
+  profile: AccountProfile;
   offline: boolean;
   canSync: boolean;
   onSignOut: () => Promise<void>;
@@ -53,21 +57,29 @@ export default function App(props: AppProps) {
   return <WorkspaceEditor {...props} workspace={{ ...workspace, data: workspace.data }} />;
 }
 
-function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, signOutError, workspace }: AppProps & {
+function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signingOut, signOutError, workspace }: AppProps & {
   workspace: WorkspaceController;
 }) {
-  const store = useEditorStore(workspace);
+  const store = useEditorStore(workspace, userId);
   const artboardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
   const reattachInput = useRef<HTMLInputElement>(null);
-  const [mediaError, setMediaError] = useState<string>();
-  const [mediaVersion, setMediaVersion] = useState(0);
-  const [attachment, setAttachment] = useState<{ id: string; url: string; name: string | null }>();
+  const [mediaError, setMediaError] = useState<{ screenId: string; message: string }>();
+  const [mediaVersions, setMediaVersions] = useState<Record<string, number>>({});
+  const [attachment, setAttachment] = useState<{
+    id: string; version: number; url?: string; name?: string | null; error?: string;
+  }>();
+  const [exportScreen, setExportScreen] = useState<StoryScreen>();
+  const [duplicating, setDuplicating] = useState(false);
+  const latestUpload = useRef(new Map<string, symbol>());
+  const displayedScreen = exportScreen ?? store.doc;
 
-  const storedBackground = store.doc.background;
+  const storedBackground = displayedScreen.background;
   const localMediaId = storedBackground.localMediaId;
-  useEffect(() => {
+  const mediaVersion = localMediaId ? mediaVersions[localMediaId] ?? 0 : 0;
+  useLayoutEffect(() => {
+    setAttachment(undefined);
     if (!localMediaId) return;
     let stopped = false;
     let objectUrl: string | undefined;
@@ -75,45 +87,84 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
       if (stopped) return;
       if (media) {
         objectUrl = URL.createObjectURL(media.file);
-        setAttachment({ id: localMediaId, url: objectUrl, name: media.name });
+        setAttachment({ id: localMediaId, version: mediaVersion, url: objectUrl, name: media.name });
       } else {
-        setAttachment(undefined);
+        setAttachment({ id: localMediaId, version: mediaVersion });
       }
-    }).catch(() => { if (!stopped) setMediaError('Não foi possível ler a mídia neste navegador.'); });
+    }).catch(() => {
+      if (!stopped) setAttachment({ id: localMediaId, version: mediaVersion, error: 'Não foi possível ler a mídia neste navegador.' });
+    });
     return () => {
       stopped = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [userId, localMediaId, mediaVersion]);
 
-  const activeAttachment = attachment?.id === localMediaId ? attachment : undefined;
-  const background = activeAttachment
-    ? { ...storedBackground, mediaUrl: activeAttachment.url, mediaName: activeAttachment.name }
+  const activeAttachment = attachment?.id === localMediaId && attachment?.version === mediaVersion ? attachment : undefined;
+  const background = activeAttachment?.url
+    ? { ...storedBackground, mediaUrl: activeAttachment.url, mediaName: activeAttachment.name ?? null }
     : storedBackground;
-  const missingMedia = !!localMediaId && !activeAttachment;
-  const document = { ...store.doc, background };
+  const loadingMedia = !!localMediaId && !activeAttachment;
+  const missingMedia = !!localMediaId && !!activeAttachment && !activeAttachment.url;
+  const document = { ...displayedScreen, background };
+  const activeMediaError = (mediaError?.screenId === store.doc.id ? mediaError.message : undefined) ?? activeAttachment?.error;
 
   async function selectMedia(file: File, type: 'image' | 'video', reattach = false) {
+    const screenId = store.doc.id;
+    const originalBackground = store.doc.background;
     setMediaError(undefined);
     const formats = type === 'image' ? /\.(jpe?g|png|webp)$/i : /\.(mp4|webm|mov)$/i;
     if (!file.size || (!file.type.startsWith(type + '/') && !formats.test(file.name))) {
-      setMediaError('Selecione um arquivo de ' + (type === 'image' ? 'imagem' : 'vídeo') + ' compatível.');
+      setMediaError({ screenId, message: 'Selecione um arquivo de ' + (type === 'image' ? 'imagem' : 'vídeo') + ' compatível.' });
       return;
     }
-    const id = reattach && missingMedia && storedBackground.type === type ? localMediaId! : crypto.randomUUID();
+    const reattachId = reattach && missingMedia && originalBackground.type === type ? originalBackground.localMediaId : undefined;
+    const id = reattachId ?? crypto.randomUUID();
+    const upload = Symbol();
+    latestUpload.current.set(screenId, upload);
     try {
       await writeMedia(userId, id, { file, name: file.name });
-      if (reattach && id === localMediaId) {
-        setMediaVersion((version) => version + 1);
+      if (latestUpload.current.get(screenId) !== upload) return;
+      if (reattachId) {
+        setMediaVersions((versions) => ({ ...versions, [id]: (versions[id] ?? 0) + 1 }));
       } else {
         store.updateBackground({
           type, localMediaId: id, mediaUrl: null, mediaName: null,
           scale: 1, offsetX: 0, offsetY: 0, overlayOpacity: 0.25,
-        });
+        }, true, screenId, originalBackground);
       }
     } catch {
-      setMediaError('Não foi possível guardar a mídia neste navegador.');
+      if (latestUpload.current.get(screenId) === upload) {
+        setMediaError({ screenId, message: 'Não foi possível guardar a mídia neste navegador.' });
+      }
+    } finally {
+      if (latestUpload.current.get(screenId) === upload) latestUpload.current.delete(screenId);
     }
+  }
+
+  async function duplicateScreen(screen: StoryScreen) {
+    setMediaError(undefined);
+    const mediaId = screen.background.localMediaId;
+    if (!mediaId) {
+      store.duplicateScreen(screen);
+      return;
+    }
+    setDuplicating(true);
+    try {
+      const copyId = crypto.randomUUID();
+      const media = await readMedia(userId, mediaId);
+      if (media) await writeMedia(userId, copyId, media);
+      store.duplicateScreen(screen, copyId);
+    } catch {
+      setMediaError({ screenId: screen.id, message: 'Não foi possível copiar a mídia desta tela.' });
+    } finally {
+      setDuplicating(false);
+    }
+  }
+
+  function alignLayers(alignment: Alignment) {
+    if (!artboardRef.current) return;
+    store.alignLayers(alignment, measureLayerBounds(artboardRef.current, store.doc.layers));
   }
 
   const [effectiveScale, setEffectiveScale] = useState(0.38);
@@ -136,7 +187,7 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
   // PC-First Keyboard Shortcuts (disabled while typing in inputs/textareas)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isTypingInField(e.target)) return;
+      if (exportState.active || isTypingInField(e.target)) return;
 
       const isMod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
@@ -200,6 +251,7 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    exportState.active,
     store.selectedLayerId,
     store.undo,
     store.redo,
@@ -210,232 +262,205 @@ function WorkspaceEditor({ userId, offline, canSync, onSignOut, signingOut, sign
     store.setSelectedLayerId,
   ]);
 
-  const handleExportPng = useCallback(async () => {
-    if (!artboardRef.current) return;
+  async function handleExport(mode: 'png' | 'video') {
+    const artboard = artboardRef.current;
+    const video = videoRef.current;
+    if (!artboard || loadingMedia || exportState.active || exportAbortRef.current) return;
     if (missingMedia) {
       void store.setActiveTab('media');
       setExportState({ ...INITIAL_EXPORT_STATE, active: true, error: 'Selecione a mídia original ou escolha outro fundo antes de exportar.' });
       return;
     }
+    if (mode === 'video' && (!video || !hasVideoBackground)) return;
+
+    const filename = exportFileBase(store.project.projectName, store.doc.name,
+      store.project.screens.findIndex(({ id }) => id === store.doc.id));
     const controller = new AbortController();
     exportAbortRef.current = controller;
     store.setEditingLayerId(null);
-
+    setExportScreen(store.doc);
     setExportState({
       active: true,
-      mode: 'png',
-      progress: 35,
-      statusText: 'Carregando fontes e gerando 1080×1920...',
-      formatLabel: 'PNG',
+      mode,
+      progress: mode === 'png' ? 35 : 4,
+      statusText: mode === 'png' ? 'Carregando fontes e gerando 1080×1920…' : 'Preparando composição de vídeo…',
+      formatLabel: mode === 'png' ? 'PNG' : getPreferredVideoMime().label,
       error: null,
     });
 
     try {
-      await exportStageAsPng(
-        artboardRef.current,
-        background,
-        videoRef.current,
-        controller.signal
-      );
-      setExportState({
-        active: true,
-        mode: 'png',
-        progress: 100,
-        statusText: 'story-design.png gerado com sucesso!',
-        formatLabel: 'PNG',
-        error: null,
-      });
-    } catch (err) {
+      if (mode === 'video' && video) {
+        await exportStageAsVideo({
+          artboardEl: artboard,
+          videoEl: video,
+          background,
+          filename,
+          signal: controller.signal,
+          onProgress: (progress, statusText, formatLabel) => {
+            if (!controller.signal.aborted) {
+              setExportState((prev) => ({ ...prev, progress, statusText, formatLabel: formatLabel ?? prev.formatLabel }));
+            }
+          },
+        });
+      } else {
+        await exportStageAsPng(artboard, background, filename, video, controller.signal);
+        if (!controller.signal.aborted) {
+          setExportState((prev) => ({ ...prev, progress: 100, statusText: `${filename}.png gerado com sucesso!` }));
+        }
+      }
+    } catch (error) {
       if (controller.signal.aborted) return;
       setExportState((prev) => ({
         ...prev,
         progress: 0,
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Falha ao exportar a imagem PNG. Tente novamente.',
+        error: error instanceof Error ? error.message : 'Não foi possível concluir a exportação.',
       }));
     } finally {
-      exportAbortRef.current = null;
+      if (exportAbortRef.current === controller) exportAbortRef.current = null;
     }
-  }, [store, background, missingMedia]);
-
-  const handleExportVideo = useCallback(async () => {
-    if (missingMedia) {
-      void store.setActiveTab('media');
-      setExportState({ ...INITIAL_EXPORT_STATE, active: true, error: 'Selecione a mídia original ou escolha outro fundo antes de exportar.' });
-      return;
-    }
-    if (!artboardRef.current || !videoRef.current || !hasVideoBackground) return;
-    store.setEditingLayerId(null);
-
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    const { label } = getPreferredVideoMime();
-
-    setExportState({
-      active: true,
-      mode: 'video',
-      progress: 4,
-      statusText: 'Preparando composição de vídeo...',
-      formatLabel: label,
-      error: null,
-    });
-
-    try {
-      await exportStageAsVideo({
-        artboardEl: artboardRef.current,
-        videoEl: videoRef.current,
-        background,
-        signal: controller.signal,
-        onProgress: (progress, statusText, formatLabel) => {
-          setExportState((prev) => ({
-            ...prev,
-            progress,
-            statusText,
-            formatLabel: formatLabel ?? prev.formatLabel,
-          }));
-        },
-      });
-      if (controller.signal.aborted) {
-        setExportState(INITIAL_EXPORT_STATE);
-      }
-    } catch (err) {
-      setExportState((prev) => ({
-        ...prev,
-        progress: 0,
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Não foi possível concluir a exportação do vídeo.',
-      }));
-    } finally {
-      exportAbortRef.current = null;
-    }
-  }, [hasVideoBackground, store, background, missingMedia]);
-
-  const handleCancelExport = useCallback(() => {
-    exportAbortRef.current?.abort();
-    setExportState(INITIAL_EXPORT_STATE);
-  }, []);
+  }
 
   const handleCloseExportModal = useCallback(() => {
+    exportAbortRef.current?.abort();
+    exportAbortRef.current = null;
+    setExportScreen(undefined);
     setExportState(INITIAL_EXPORT_STATE);
   }, []);
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#09090B] text-[#F4F4F5]">
-      <Topbar
-        projectName={store.doc.projectName}
-        onChangeProjectName={store.setProjectName}
-        canUndo={store.canUndo}
-        canRedo={store.canRedo}
-        onUndo={store.undo}
-        onRedo={store.redo}
-        zoomMode={store.zoomMode}
-        effectiveScale={effectiveScale}
-        onChangeZoom={store.setZoomMode}
-        showSafeArea={store.showSafeArea}
-        onToggleSafeArea={() => store.setShowSafeArea((v) => !v)}
-        hasVideoBackground={background.type === 'video'}
-        isExporting={exportState.active}
-        onExportPng={handleExportPng}
-        onExportVideo={handleExportVideo}
-        onSignOut={onSignOut}
-        signingOut={signingOut}
-        signOutError={signOutError}
-      />
-
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-800 bg-[#111113] px-4 py-1.5 text-xs text-zinc-300">
-        <span role="status">
-          {workspace.storageError ? 'Falha no salvamento neste navegador'
-          : workspace.localWrites ? 'Salvando neste navegador…'
-            : offline ? 'Sem conexão · Salvo neste navegador'
-              : workspace.syncError ? 'Salvo neste navegador · Sincronização pendente'
-                : workspace.hasSynced && !workspace.data.draft && !workspace.data.pending.length ? 'Sincronizado'
-                  : 'Salvo neste navegador'}
-        </span>
-        {workspace.storageError && <button type="button" className="underline underline-offset-4" onClick={store.retryDocument}>Tentar salvar o rascunho novamente</button>}
-        {mediaError && <span role="alert" className="text-red-300">{mediaError}</span>}
-        {missingMedia && (
-          <>
-            <span>A mídia deste fundo não está disponível neste navegador.</span>
-            <input ref={reattachInput} type="file" className="hidden"
-              accept={storedBackground.type === 'video' ? 'video/mp4,video/webm,video/quicktime,.mov' : 'image/jpeg,image/png,image/webp'}
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                if (file) void selectMedia(file, storedBackground.type === 'video' ? 'video' : 'image', true);
-                event.currentTarget.value = '';
-              }} />
-            <button type="button" className="underline underline-offset-4" onClick={() => reattachInput.current?.click()}>Selecionar mídia</button>
-          </>
-        )}
-        {workspace.data.conflict && (
-          <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-amber-200">
-            <span role="status">Há outra edição na sua conta. Seu rascunho está salvo neste navegador.</span>
-            <button type="button" disabled={!canSync || workspace.choosingVersion} className="underline underline-offset-4 disabled:opacity-50"
-              onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, false)}>Usar a versão da conta</button>
-            <button type="button" disabled={!canSync || workspace.choosingVersion} className="underline underline-offset-4 disabled:opacity-50"
-              onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, true)}>Usar minha edição</button>
-          </div>
-        )}
-      </div>
-
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        <Sidebar
-          activeTab={store.activeTab}
-          onChangeTab={store.setActiveTab}
-          background={background}
-          onUpdateBackground={store.updateBackground}
-          onSelectMedia={selectMedia}
-          onAddText={store.addTextLayer}
-          onAddWidget={store.addWidgetLayer}
-          onApplyTemplate={store.applyTemplate}
-          customTemplates={store.customTemplates}
-          onSaveTemplate={store.saveCurrentAsTemplate}
-          onDeleteTemplate={store.deleteCustomTemplate}
-          favorites={store.favorites}
-          onInsertFavorite={store.insertFavorite}
-          onRemoveFavorite={store.removeFavorite}
-        />
-
-        <CanvasStage
-          doc={document}
-          selectedLayerId={store.selectedLayerId}
-          editingLayerId={store.editingLayerId}
+      <div className="flex min-h-0 flex-1 flex-col" inert={exportState.active}>
+        <Topbar
+          projectName={store.project.projectName}
+          onChangeProjectName={store.setProjectName}
+          canUndo={store.canUndo}
+          canRedo={store.canRedo}
+          onUndo={store.undo}
+          onRedo={store.redo}
           zoomMode={store.zoomMode}
+          effectiveScale={effectiveScale}
+          onChangeZoom={store.setZoomMode}
           showSafeArea={store.showSafeArea}
-          isExporting={exportState.active}
-          artboardRef={artboardRef}
-          videoRef={videoRef}
-          onEffectiveScaleChange={setEffectiveScale}
-          onSelectedWidthChange={reportSelectedWidth}
-          onSelectLayer={store.setSelectedLayerId}
-          onStartEditing={store.setEditingLayerId}
-          onUpdateLayer={store.updateLayer}
-          onRecordSnapshot={store.recordSnapshot}
+          onToggleSafeArea={() => store.setShowSafeArea((v) => !v)}
+          hasVideoBackground={background.type === 'video'}
+          isExporting={exportState.active || loadingMedia}
+          onExportPng={() => void handleExport('png')}
+          onExportVideo={() => void handleExport('video')}
+          profile={profile}
+          onSignOut={onSignOut}
+          signingOut={signingOut}
+          signOutError={signOutError}
         />
 
-        <Inspector
-          doc={document}
-          selectedLayer={store.selectedLayer}
-          selectedWidth={selectedWidth?.id === store.selectedLayerId ? selectedWidth : undefined}
-          onSaveFavorite={store.saveFavorite}
-          onSelectLayer={store.setSelectedLayerId}
-          onUpdateBackground={store.updateBackground}
-          onUpdateLayer={store.updateLayer}
-          onRecordSnapshot={store.recordSnapshot}
-          onMoveLayerOrder={store.moveLayerOrder}
-          onDuplicateLayer={store.duplicateLayer}
-          onDeleteLayer={store.deleteLayer}
-          onToggleVisibility={store.toggleLayerVisibility}
-          onToggleLock={store.toggleLayerLock}
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-800 bg-[#111113] px-4 py-1.5 text-xs text-zinc-300">
+          <span role="status">
+            {workspace.storageError ? 'Falha no salvamento neste navegador'
+            : workspace.localWrites ? 'Salvando neste navegador…'
+              : offline ? 'Sem conexão · Salvo neste navegador'
+                : workspace.syncError ? 'Salvo neste navegador · Sincronização pendente'
+                  : workspace.hasSynced && !workspace.data.draft && !workspace.data.pending.length ? 'Sincronizado'
+                    : 'Salvo neste navegador'}
+          </span>
+          {workspace.storageError && <button type="button" className="underline underline-offset-4" onClick={store.retryDocument}>Tentar salvar o rascunho novamente</button>}
+          {activeMediaError && <span role="alert" className="text-red-300">{activeMediaError}</span>}
+          {loadingMedia && <span role="status">Carregando mídia da tela…</span>}
+          {missingMedia && (
+            <>
+              <span>A mídia deste fundo não está disponível neste navegador.</span>
+              <input ref={reattachInput} type="file" className="hidden"
+                accept={storedBackground.type === 'video' ? 'video/mp4,video/webm,video/quicktime,.mov' : 'image/jpeg,image/png,image/webp'}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  if (file) void selectMedia(file, storedBackground.type === 'video' ? 'video' : 'image', true);
+                  event.currentTarget.value = '';
+                }} />
+              <button type="button" className="underline underline-offset-4" onClick={() => reattachInput.current?.click()}>Selecionar mídia</button>
+            </>
+          )}
+          {workspace.data.conflict && (
+            <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-amber-200">
+              <span role="status">Há outra edição na sua conta. Seu rascunho está salvo neste navegador.</span>
+              <button type="button" disabled={!canSync || workspace.choosingVersion} className="underline underline-offset-4 disabled:opacity-50"
+                onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, false)}>Usar a versão da conta</button>
+              <button type="button" disabled={!canSync || workspace.choosingVersion} className="underline underline-offset-4 disabled:opacity-50"
+                onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, true)}>Usar minha edição</button>
+            </div>
+          )}
+        </div>
+
+        <ScreenBar
+          screens={store.project.screens}
+          active={store.doc}
+          onSwitch={store.switchScreen}
+          onAdd={store.addScreen}
+          onRename={store.renameScreen}
+          onDuplicate={(screen) => void duplicateScreen(screen)}
+          onMove={store.moveScreen}
+          onDelete={store.deleteScreen}
+          onReset={store.resetScreen}
+          duplicating={duplicating}
         />
+
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <Sidebar
+            activeTab={store.activeTab}
+            onChangeTab={store.setActiveTab}
+            background={background}
+            onUpdateBackground={store.updateBackground}
+            onSelectMedia={selectMedia}
+            onAddText={store.addTextLayer}
+            onAddWidget={store.addWidgetLayer}
+            onApplyTemplate={store.applyTemplate}
+            customTemplates={store.customTemplates}
+            onSaveTemplate={store.saveCurrentAsTemplate}
+            onDeleteTemplate={store.deleteCustomTemplate}
+            favorites={store.favorites}
+            onInsertFavorite={store.insertFavorite}
+            onRemoveFavorite={store.removeFavorite}
+          />
+
+          <CanvasStage
+            key={displayedScreen.id}
+            doc={document}
+            selectedLayerId={store.selectedLayerId}
+            selectedLayerIds={store.selectedLayerIds}
+            editingLayerId={store.editingLayerId}
+            zoomMode={store.zoomMode}
+            showSafeArea={store.showSafeArea}
+            isExporting={exportState.active}
+            artboardRef={artboardRef}
+            videoRef={videoRef}
+            onEffectiveScaleChange={setEffectiveScale}
+            onSelectedWidthChange={reportSelectedWidth}
+            onSelectLayer={store.setSelectedLayerId}
+            onStartEditing={store.setEditingLayerId}
+            onUpdateLayer={store.updateLayer}
+            onRecordSnapshot={store.recordSnapshot}
+          />
+
+          <Inspector
+            doc={document}
+            selectedLayer={store.selectedLayer}
+            selectedLayerIds={store.selectedLayerIds}
+            onAlignLayers={alignLayers}
+            selectedWidth={selectedWidth?.id === store.selectedLayerId ? selectedWidth : undefined}
+            onSaveFavorite={store.saveFavorite}
+            onSelectLayer={store.setSelectedLayerId}
+            onUpdateBackground={store.updateBackground}
+            onUpdateLayer={store.updateLayer}
+            onRecordSnapshot={store.recordSnapshot}
+            onMoveLayerOrder={store.moveLayerOrder}
+            onDuplicateLayer={store.duplicateLayer}
+            onDeleteLayer={store.deleteLayer}
+            onToggleVisibility={store.toggleLayerVisibility}
+            onToggleLock={store.toggleLayerLock}
+          />
+        </div>
       </div>
 
       <ExportModal
         state={exportState}
-        onCancel={handleCancelExport}
+        onCancel={handleCloseExportModal}
         onClose={handleCloseExportModal}
       />
     </div>

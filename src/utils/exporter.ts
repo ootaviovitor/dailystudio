@@ -1,6 +1,14 @@
 import { toPng } from 'html-to-image';
 import { BackgroundConfig, CANVAS_HEIGHT, CANVAS_WIDTH } from '../types';
 
+export function exportFileBase(project: string, screen: string, index: number) {
+  const slug = (value: string, fallback: string) => value.normalize('NFD')
+    .replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')
+    .slice(0, 64).replace(/^-+|-+$/g, '') || fallback;
+  const position = String(index + 1).padStart(2, '0');
+  return `${slug(project, 'projeto')}-${position}-${slug(screen, 'tela')}`;
+}
+
 function triggerDownload(url: string, filename: string) {
   const link = document.createElement('a');
   link.href = url;
@@ -25,7 +33,7 @@ function drawCoverVideoFrame(
   video: HTMLVideoElement,
   background: BackgroundConfig
 ) {
-  ctx.fillStyle = '#09090B';
+  ctx.fillStyle = background.color;
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
   const vw = video.videoWidth || CANVAS_WIDTH;
@@ -70,9 +78,41 @@ async function captureTransparentOverlayPng(artboardEl: HTMLElement): Promise<st
   });
 }
 
+function waitForVideoFrame(video: HTMLVideoElement, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return Promise.resolve();
+  const failure = new Error('Não foi possível carregar um quadro do vídeo. Confira o arquivo e tente novamente.');
+  if (video.error) return Promise.reject(failure);
+  return new Promise<void>((resolve, reject) => {
+    const timeout = window.setTimeout(onError, 10_000);
+    function cleanup() {
+      window.clearTimeout(timeout);
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('error', onError);
+      signal?.removeEventListener('abort', onAbort);
+    }
+    function onReady() {
+      cleanup();
+      resolve();
+    }
+    function onError() {
+      cleanup();
+      reject(failure);
+    }
+    function onAbort() {
+      cleanup();
+      reject(signal?.reason);
+    }
+    video.addEventListener('loadeddata', onReady, { once: true });
+    video.addEventListener('error', onError, { once: true });
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export async function exportStageAsPng(
   artboardEl: HTMLElement,
   background: BackgroundConfig,
+  filename: string,
   videoEl?: HTMLVideoElement | null,
   signal?: AbortSignal
 ): Promise<void> {
@@ -80,7 +120,8 @@ export async function exportStageAsPng(
   // Wait a frame so UI cleanly hides selection handles & safe area
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
-  if (background.type === 'video' && videoEl && videoEl.readyState >= 2) {
+  if (background.type === 'video' && videoEl) {
+    await waitForVideoFrame(videoEl, signal);
     const overlayDataUrl = await captureTransparentOverlayPng(artboardEl);
     const overlayImg = await loadImage(overlayDataUrl);
 
@@ -95,7 +136,7 @@ export async function exportStageAsPng(
 
     const finalDataUrl = canvas.toDataURL('image/png');
     signal?.throwIfAborted();
-    triggerDownload(finalDataUrl, 'story-design.png');
+    triggerDownload(finalDataUrl, filename + '.png');
     return;
   }
 
@@ -116,7 +157,7 @@ export async function exportStageAsPng(
   });
 
   signal?.throwIfAborted();
-  triggerDownload(dataUrl, 'story-design.png');
+  triggerDownload(dataUrl, filename + '.png');
 }
 
 type VideoFormat = { mimeType: string; extension: 'mp4' | 'webm'; label: string };
@@ -150,6 +191,7 @@ export interface VideoExportOptions {
   artboardEl: HTMLElement;
   videoEl: HTMLVideoElement;
   background: BackgroundConfig;
+  filename: string;
   signal: AbortSignal;
   onProgress: (percent: number, statusText: string, format?: string) => void;
 }
@@ -158,6 +200,7 @@ export async function exportStageAsVideo({
   artboardEl,
   videoEl,
   background,
+  filename,
   signal,
   onProgress,
 }: VideoExportOptions): Promise<void> {
@@ -169,6 +212,7 @@ export async function exportStageAsVideo({
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
   if (signal.aborted) return;
+  await waitForVideoFrame(videoEl, signal);
 
   onProgress(5, 'Capturando textos e widgets em 1080×1920...');
   const overlayDataUrl = await captureTransparentOverlayPng(artboardEl);
@@ -224,7 +268,8 @@ export async function exportStageAsVideo({
         if (!blob || blob.size <= 128) throw new Error('A gravação não produziu um vídeo válido.');
         const url = URL.createObjectURL(blob);
         onProgress(100, 'Download concluído!', format.label);
-        triggerDownload(url, 'story-design.' + format.extension);
+        const extension = blob.type.startsWith('video/mp4') ? 'mp4' : format.extension;
+        triggerDownload(url, filename + '.' + extension);
         window.setTimeout(() => URL.revokeObjectURL(url), 5000);
         return;
       } catch (error) {

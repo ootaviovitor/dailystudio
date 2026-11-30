@@ -5,6 +5,11 @@ export type SidebarTab = 'media' | 'text' | 'widgets' | 'templates' | 'favorites
 
 export type ZoomMode = 'fit' | 0.5 | 0.75 | 1;
 
+export interface AccountProfile {
+  email?: string;
+  image?: string | null;
+}
+
 export type FontFamilyName =
   | 'Inter'
   | 'Montserrat'
@@ -121,10 +126,24 @@ export interface LayerWidth {
   minWidth?: number;
 }
 
-export interface DesignDocument {
-  projectName: string;
+export interface ScreenContent {
   background: BackgroundConfig;
   layers: Layer[];
+}
+
+export interface DesignDocument extends ScreenContent {
+  projectName: string;
+}
+
+export interface StoryScreen extends ScreenContent {
+  id: string;
+  name: string;
+}
+
+export interface StoryProject {
+  version: 2;
+  projectName: string;
+  screens: StoryScreen[];
 }
 
 export interface SavedTemplate {

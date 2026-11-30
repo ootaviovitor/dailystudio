@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { attachDatabasePool } from '@vercel/functions';
 import { handleNeonAuthRequest } from './neon-auth.ts';
-import { syncRequestSchema, type EditorSnapshot, type SyncRequest } from '../src/store/workspaceModel.ts';
+import { snapshotSchema, syncRequestSchema, type SyncRequest } from '../src/store/workspaceModel.ts';
 
 const headers = { 'Cache-Control': 'no-store' };
 const maxBytes = 3 * 1024 * 1024;
@@ -15,7 +15,7 @@ function workspacePool(connectionString: string) {
   return pool;
 }
 
-export async function syncWorkspace(database: pg.Pool, account: string, changes?: SyncRequest): Promise<EditorSnapshot> {
+export async function syncWorkspace(database: pg.Pool, account: string, changes?: SyncRequest) {
   const client = await database.connect();
   try {
     await client.query('BEGIN');
@@ -42,7 +42,7 @@ export async function syncWorkspace(database: pg.Pool, account: string, changes?
         [account, change.kind, change.id, change.value],
       );
     }
-    const { rows: [snapshot] } = await client.query<EditorSnapshot>(
+    const { rows: [row] } = await client.query(
       'SELECT document, COALESCE(revision, 0) AS revision, mutation_id AS "documentMutation", ' +
       "COALESCE(jsonb_agg(item ORDER BY position DESC) FILTER (WHERE kind = 'favorite' AND item IS NOT NULL), '[]') AS favorites, " +
       "COALESCE(jsonb_agg(item ORDER BY position DESC) FILTER (WHERE kind = 'template' AND item IS NOT NULL), '[]') AS templates " +
@@ -50,6 +50,7 @@ export async function syncWorkspace(database: pg.Pool, account: string, changes?
       'LEFT JOIN daily_studio.library library ON library.account_id = account.id GROUP BY document, revision, mutation_id',
       [account],
     );
+    const snapshot = snapshotSchema.parse(row);
     await client.query('COMMIT');
     return snapshot;
   } catch (error) {

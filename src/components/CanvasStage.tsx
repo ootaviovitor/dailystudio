@@ -12,7 +12,7 @@ import {
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
-  DesignDocument,
+  ScreenContent,
   Layer,
   LayerWidth,
   ZoomMode,
@@ -21,12 +21,14 @@ import {
   clamp, getClockContentMinWidth, getLayerScale, getMinLayerWidth, getScaleLimits,
   keepsWidgetProportions, MAX_LAYER_WIDTH, rotatePoint,
 } from '../utils/layerGeometry';
+import { getLayerBounds, measureLayerBounds, snapLayerPosition, snapResizeValue, type LayerBounds } from '../utils/layerAlignment';
 import { TextLayerContent } from './TextLayerContent';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 
 interface CanvasStageProps {
-  doc: DesignDocument;
+  doc: ScreenContent;
   selectedLayerId: string | null;
+  selectedLayerIds: string[];
   editingLayerId: string | null;
   zoomMode: ZoomMode;
   showSafeArea: boolean;
@@ -35,10 +37,10 @@ interface CanvasStageProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   onEffectiveScaleChange: (scale: number) => void;
   onSelectedWidthChange: (size: LayerWidth | null) => void;
-  onSelectLayer: (id: string | null) => void;
+  onSelectLayer: (id: string | null, extend?: boolean) => void;
   onStartEditing: (id: string | null) => void;
   onUpdateLayer: (id: string, patch: Partial<Layer>, recordHistory?: boolean) => void;
-  onRecordSnapshot: (snapshot: DesignDocument) => void;
+  onRecordSnapshot: (snapshot: ScreenContent) => void;
 }
 
 interface InteractionStart {
@@ -50,7 +52,7 @@ interface InteractionStart {
   startLayerY: number;
   startRotation: number;
   hasMutated: boolean;
-  snapshot: DesignDocument;
+  snapshot: ScreenContent;
 }
 
 const RESIZE_HANDLES = [
@@ -67,7 +69,7 @@ const RESIZE_HANDLES = [
 type ResizeHandle = (typeof RESIZE_HANDLES)[number];
 
 type ActiveInteraction = InteractionStart & (
-  | { mode: 'drag' }
+  | { mode: 'drag'; bounds?: LayerBounds; targets: LayerBounds[] }
   | { mode: 'rotate'; startAngle: number }
   | {
       mode: 'resize';
@@ -78,6 +80,8 @@ type ActiveInteraction = InteractionStart & (
       reflowsWidth: boolean;
       layer: Layer;
       lastValue: number;
+      targets: LayerBounds[];
+      measureHeight?: (width: number) => number;
     }
 );
 
@@ -88,36 +92,53 @@ function resizeCursor(handle: ResizeHandle, rotation: number) {
 }
 
 function getResizePatch(active: Extract<ActiveInteraction, { mode: 'resize' }>, dx: number, dy: number) {
-  const { handle, width, height, layer } = active;
+  const { handle, width, height, layer, reflowsWidth, measureHeight, targets } = active;
   const local = rotatePoint(dx, dy, -layer.rotation);
   const scale = getLayerScale(layer);
-  let nextWidth = width;
-  let nextHeight = height;
-  let value: number;
-  let dimensions: Partial<Layer>;
+  const vectorX = handle.x * width;
+  const vectorY = handle.y * height;
+  const handleLengthSquared = vectorX ** 2 + vectorY ** 2;
+  const ratio = 1 + (local.x * vectorX + local.y * vectorY) / handleLengthSquared;
+  const proposed = reflowsWidth ? (width + local.x * handle.x) / scale : Math.round(scale * ratio * 10000) / 10000;
+  const limits = reflowsWidth ? { min: active.minWidth, max: MAX_LAYER_WIDTH } : getScaleLimits(layer);
+  const pixelsPerValue = reflowsWidth ? scale : Math.sqrt(handleLengthSquared) / scale;
+  const measuredHeight = measureHeight?.(clamp(proposed, limits.min, limits.max)) ?? height;
 
-  if (active.reflowsWidth) {
-    value = clamp((width + local.x * handle.x) / scale, active.minWidth, MAX_LAYER_WIDTH);
-    if (Math.abs(value - width / scale) < 0.02) value = width / scale;
-    nextWidth = value * scale;
-    dimensions = { manualWidth: value === width / scale ? layer.manualWidth : value };
-  } else {
-    const vectorX = handle.x * width;
-    const vectorY = handle.y * height;
-    const ratio = 1 + (local.x * vectorX + local.y * vectorY) / (vectorX ** 2 + vectorY ** 2);
-    const limits = getScaleLimits(layer);
-    value = clamp(Math.round(scale * ratio * 10000) / 10000, limits.min, limits.max);
-    nextWidth = width * value / scale;
-    nextHeight = height * value / scale;
-    dimensions = { scale: value === scale ? layer.scale : value };
+  function boxAt(value: number, reflowHeight = measuredHeight) {
+    const nextWidth = reflowsWidth ? value * scale : width * value / scale;
+    const nextHeight = reflowsWidth ? reflowHeight : height * value / scale;
+    const shift = rotatePoint(handle.x * (nextWidth - width) / 2, handle.y * (nextHeight - height) / 2, layer.rotation);
+    return { x: layer.x + shift.x, y: layer.y + shift.y, nextWidth, nextHeight };
   }
 
-  const shift = rotatePoint(
-    handle.x * (nextWidth - width) / 2,
-    handle.y * (nextHeight - height) / 2,
-    layer.rotation,
+  function boundsAt(value: number, reflowHeight?: number) {
+    const { x, y, nextWidth, nextHeight } = boxAt(value, reflowHeight);
+    return getLayerBounds({ x, y, rotation: layer.rotation }, nextWidth, nextHeight);
+  }
+
+  const snapped = snapResizeValue(proposed, limits, pixelsPerValue, targets, boundsAt,
+    measureHeight ? (value) => boundsAt(value, measureHeight(value)) : undefined,
   );
-  return { value, patch: { ...dimensions, x: layer.x + shift.x, y: layer.y + shift.y } };
+  const naturalWidth = width / scale;
+  const value = reflowsWidth && Math.abs(snapped.value - naturalWidth) < 0.02 ? naturalWidth : snapped.value;
+  const dimensions: Partial<Layer> = reflowsWidth
+    ? { manualWidth: value === naturalWidth ? layer.manualWidth : value }
+    : { scale: value === scale ? layer.scale : value };
+  const { x, y } = boxAt(value);
+  return { ...snapped, value, patch: { ...dimensions, x, y } };
+}
+
+function measureTextHeight(layer: HTMLElement, text: HTMLElement, width: number) {
+  const previousWidth = text.style.width;
+  const previousMaxWidth = text.style.maxWidth;
+  text.style.width = `${width}px`;
+  text.style.maxWidth = 'none';
+  try {
+    return parseFloat(getComputedStyle(layer).height);
+  } finally {
+    text.style.width = previousWidth;
+    text.style.maxWidth = previousMaxWidth;
+  }
 }
 
 function formatTime(seconds: number): string {
@@ -130,6 +151,7 @@ function formatTime(seconds: number): string {
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   doc,
   selectedLayerId,
+  selectedLayerIds,
   editingLayerId,
   zoomMode,
   showSafeArea,
@@ -145,8 +167,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [fitScale, setFitScale] = useState(0.38);
-  const [snapGuideX, setSnapGuideX] = useState(false);
-  const [snapGuideY, setSnapGuideY] = useState(false);
+  const [snapGuideX, setSnapGuideX] = useState<number | null>(null);
+  const [snapGuideY, setSnapGuideY] = useState<number | null>(null);
   const [rotatingAngle, setRotatingAngle] = useState<number | null>(null);
   const interactionRef = useRef<ActiveInteraction | null>(null);
   const selectedLayerRef = useRef<HTMLDivElement>(null);
@@ -253,20 +275,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         if (!active.hasMutated && Math.hypot(dx, dy) < 2) return;
         commitFirstMutation();
 
-        let nextX = Math.round(active.startLayerX + dx);
-        let nextY = Math.round(active.startLayerY + dy);
-
-        const SNAP_THRESHOLD = 14;
-        const snappedX = Math.abs(nextX - CANVAS_WIDTH / 2) <= SNAP_THRESHOLD;
-        const snappedY = Math.abs(nextY - CANVAS_HEIGHT / 2) <= SNAP_THRESHOLD;
-
-        if (snappedX) nextX = CANVAS_WIDTH / 2;
-        if (snappedY) nextY = CANVAS_HEIGHT / 2;
-
-        setSnapGuideX(snappedX);
-        setSnapGuideY(snappedY);
-
-        onUpdateLayer(active.layerId, { x: nextX, y: nextY }, false);
+        const { x, y, guideX, guideY } = snapLayerPosition(
+          Math.round(active.startLayerX + dx), Math.round(active.startLayerY + dy), active.bounds, active.targets,
+        );
+        setSnapGuideX(guideX);
+        setSnapGuideY(guideY);
+        onUpdateLayer(active.layerId, { x, y }, false);
         return;
       }
 
@@ -274,7 +288,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         const dx = e.clientX - active.startPointerX;
         const dy = e.clientY - active.startPointerY;
         if (!active.hasMutated && Math.hypot(dx, dy) < 2) return;
-        const { value, patch } = getResizePatch(active, dx / scale, dy / scale);
+        const { value, patch, guideX, guideY } = getResizePatch(active, dx / scale, dy / scale);
+        setSnapGuideX(guideX);
+        setSnapGuideY(guideY);
         if (Math.abs(value - active.lastValue) < 0.00001) return;
         active.lastValue = value;
         commitFirstMutation();
@@ -312,8 +328,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     const handlePointerUp = (e: PointerEvent) => {
       if (interactionRef.current?.pointerId !== e.pointerId) return;
       interactionRef.current = null;
-      setSnapGuideX(false);
-      setSnapGuideY(false);
+      setSnapGuideX(null);
+      setSnapGuideY(null);
       setRotatingAngle(null);
     };
 
@@ -331,15 +347,21 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     if (e.button !== 0 || interactionRef.current) return;
     e.stopPropagation();
 
-    onSelectLayer(layer.id);
+    onSelectLayer(layer.id, e.shiftKey);
+    if (e.shiftKey) return;
     if (editingLayerId && editingLayerId !== layer.id) {
       onStartEditing(null);
     }
 
     if (layer.locked || editingLayerId === layer.id) return;
 
+    const bounds = artboardRef.current && measureLayerBounds(artboardRef.current, doc.layers);
+    const source = bounds?.get(layer.id);
+    bounds?.delete(layer.id);
     interactionRef.current = {
       mode: 'drag',
+      bounds: source,
+      targets: bounds ? [...bounds.values()] : [],
       layerId: layer.id,
       pointerId: e.pointerId,
       startPointerX: e.clientX,
@@ -355,13 +377,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const startResize = (e: React.PointerEvent<HTMLButtonElement>, layer: Layer, handle: ResizeHandle) => {
     if (e.button !== 0 || layer.locked || interactionRef.current) return;
     e.stopPropagation();
-    const el = e.currentTarget.closest('[data-layer-id]');
+    const el = e.currentTarget.closest<HTMLElement>('[data-layer-id]');
     if (!el) return;
     const style = getComputedStyle(el);
     const width = parseFloat(style.width);
     const height = parseFloat(style.height);
     if (width <= 0 || height <= 0) return;
     const reflowsWidth = handle.y === 0 && !keepsWidgetProportions(layer);
+    const bounds = artboardRef.current && measureLayerBounds(artboardRef.current, doc.layers);
+    bounds?.delete(layer.id);
+    const targets = bounds ? [...bounds.values()] : [];
+    const text = reflowsWidth && layer.rotation % 180 !== 0 && targets.length
+      ? el.querySelector<HTMLElement>('[data-text-layer-content]') : null;
 
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -381,6 +408,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       reflowsWidth,
       layer,
       handle,
+      targets,
+      measureHeight: text ? (nextWidth) => measureTextHeight(el, text, nextWidth) : undefined,
       lastValue: reflowsWidth ? width / getLayerScale(layer) : getLayerScale(layer),
       hasMutated: false,
       snapshot: doc,
@@ -451,7 +480,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         onSelectLayer(null);
         onStartEditing(null);
       }}
-      className="relative flex-1 h-full studio-stage-grid overflow-auto flex flex-col items-center-safe justify-center-safe p-6 select-none"
+      className="relative min-w-0 flex-1 h-full studio-stage-grid overflow-auto flex flex-col items-center-safe justify-center-safe p-6 select-none"
     >
       {/* Scaled Artboard Wrapper */}
       <div
@@ -533,7 +562,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           {/* Foreground Layers */}
           {doc.layers.map((layer) => {
             if (!layer.visible) return null;
-            const isSelected = !isExporting && selectedLayerId === layer.id;
+            const isSelected = !isExporting && selectedLayerIds.includes(layer.id);
             const isEditing = !isExporting && editingLayerId === layer.id;
             return (
               <div
@@ -543,7 +572,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 onPointerDown={(e) => startDrag(e, layer)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
-                  if (!layer.locked) {
+                  if (!layer.locked && !e.shiftKey) {
                     onSelectLayer(layer.id);
                     onStartEditing(layer.id);
                   }
@@ -599,7 +628,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     }}
                   >
                     {/* Top Rotation Stem & Handle */}
-                    {!layer.locked && (
+                    {!layer.locked && selectedLayerId === layer.id && (
                       <>
                         <div
                           className="absolute left-1/2 -translate-x-1/2 bg-white shadow-[0_0_2px_rgba(0,0,0,0.7)]"
@@ -672,23 +701,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             );
           })}
 
-          {/* Magnetic Center Snapping Guides (Non-exportable) */}
-          {!isExporting && snapGuideX && (
+          {!isExporting && snapGuideX !== null && (
             <div
               data-export-ignore="true"
-              className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 z-40"
+              className="pointer-events-none absolute inset-y-0 -translate-x-1/2 z-40"
               style={{
+                left: snapGuideX,
                 width: `${Math.max(2, 1.5 * handleInvScale)}px`,
                 backgroundColor: '#FFFFFF',
                 boxShadow: '0 0 8px rgba(0, 0, 0, 0.85)',
               }}
             />
           )}
-          {!isExporting && snapGuideY && (
+          {!isExporting && snapGuideY !== null && (
             <div
               data-export-ignore="true"
-              className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-40"
+              className="pointer-events-none absolute inset-x-0 -translate-y-1/2 z-40"
               style={{
+                top: snapGuideY,
                 height: `${Math.max(2, 1.5 * handleInvScale)}px`,
                 backgroundColor: '#FFFFFF',
                 boxShadow: '0 0 8px rgba(0, 0, 0, 0.85)',

@@ -6,163 +6,283 @@ import {
   DesignDocument,
   FavoriteLayer,
   Layer,
+  ScreenContent,
   SavedTemplate,
+  StoryProject,
+  StoryScreen,
   TextStylePreset,
   WidgetType,
   ZoomMode,
 } from '../types';
 import {
   createId,
+  createInitialDocument,
   createTextLayer,
   createWidgetLayer,
 } from '../data/presets';
-import { sameDocument } from './workspaceData';
-import { montageDocument } from './workspaceModel';
+import { sameProject } from './workspaceData';
+import { montageContent } from './workspaceModel';
+import { alignLayerPositions, type Alignment, type LayerBounds } from '../utils/layerAlignment';
 import type { WorkspaceController } from './useWorkspace';
 
 const MAX_HISTORY = 50;
 
-function cloneDoc(doc: DesignDocument): DesignDocument {
-  return JSON.parse(JSON.stringify(doc)) as DesignDocument;
+interface HistoryState {
+  past: ScreenContent[];
+  future: ScreenContent[];
 }
 
-export interface HistoryState {
-  past: DesignDocument[];
-  present: DesignDocument;
-  future: DesignDocument[];
-}
+const EMPTY_HISTORY: HistoryState = { past: [], future: [] };
 
-export function useEditorStore(workspace: WorkspaceController) {
-  const [history, setHistory] = useState<HistoryState>(() => ({
-    past: [], present: workspace.data.document, future: [],
-  }));
-  const currentHistory = useRef(history);
+export function useEditorStore(workspace: WorkspaceController, account: string) {
+  const screenKey = `daily-studio-active-screen:${account}`;
+  const [requestedScreenId, setRequestedScreenId] = useState(() => {
+    try {
+      return localStorage.getItem(screenKey);
+    } catch {
+      return null;
+    }
+  });
+  const [project, setProject] = useState(workspace.data.document);
+  const currentProject = useRef(project);
+  const historyByScreen = useRef(new Map<string, HistoryState>());
   const pendingSaves = useRef(0);
+  const saveQueue = useRef(Promise.resolve());
+  const [settledSaves, setSettledSaves] = useState(0);
   const baseRevision = useRef(workspace.data.revision);
-  const unsaved = useRef<{ document: DesignDocument; basedOn: DesignDocument; revision: number } | undefined>(undefined);
+  const unsaved = useRef<{ document: StoryProject; basedOn: StoryProject; revision: number } | undefined>(undefined);
 
-  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string[]>([]);
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [zoomMode, setZoomMode] = useState<ZoomMode>('fit');
   const [showSafeArea, setShowSafeArea] = useState<boolean>(false);
 
+  const doc = project.screens.find(({ id }) => id === requestedScreenId) ?? project.screens[0];
+  const activeScreenId = doc.id;
+  const history = historyByScreen.current.get(activeScreenId) ?? EMPTY_HISTORY;
+  const selectedLayerIds = selection.filter((id) => doc.layers.some((layer) => layer.id === id));
+  const selectedLayerId = selectedLayerIds.length === 1 ? selectedLayerIds[0] : null;
+  const selectedLayer = doc.layers.find((layer) => layer.id === selectedLayerId) ?? null;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(screenKey, activeScreenId);
+    } catch {
+      // Screen navigation still works without browser preferences.
+    }
+  }, [activeScreenId, screenKey]);
+
   useEffect(() => {
     if (pendingSaves.current || unsaved.current) return;
     baseRevision.current = workspace.data.revision;
-    if (sameDocument(currentHistory.current.present, workspace.data.document)) return;
-    const next: HistoryState = { past: [], present: workspace.data.document, future: [] };
-    currentHistory.current = next;
-    setHistory(next);
-    setSelectedLayerId(null);
-    setEditingLayerId(null);
-  }, [workspace.data.document, workspace.data.revision, workspace.localWrites]);
+    const previous = currentProject.current;
+    const next = workspace.data.document;
+    if (sameProject(previous, next)) return;
+    for (const screen of previous.screens) {
+      const incoming = next.screens.find(({ id }) => id === screen.id);
+      if (!incoming || JSON.stringify(montageContent(screen)) !== JSON.stringify(montageContent(incoming))) {
+        historyByScreen.current.delete(screen.id);
+        if (screen.id === activeScreenId) {
+          setSelection([]);
+          setEditingLayerId(null);
+          if (!incoming) setRequestedScreenId(next.screens[0].id);
+        }
+      }
+    }
+    currentProject.current = next;
+    setProject(next);
+  }, [workspace.data.document, workspace.data.revision, settledSaves, activeScreenId]);
 
   const saveDocument = workspace.saveDocument;
-  const persist = useCallback(async (document: DesignDocument, basedOn: DesignDocument, revision = baseRevision.current) => {
+  const persist = useCallback((document: StoryProject, basedOn: StoryProject, revision = baseRevision.current) => {
     pendingSaves.current++;
-    try {
-      const saved = await saveDocument(document, basedOn, revision);
-      if (currentHistory.current.present === document) unsaved.current = saved ? undefined : { document, basedOn, revision };
-      return saved;
-    } finally {
-      pendingSaves.current--;
-    }
+    saveQueue.current = saveQueue.current.then(async () => {
+      const base = unsaved.current?.basedOn ?? basedOn;
+      const observedRevision = unsaved.current?.revision ?? revision;
+      try {
+        const saved = await saveDocument(document, base, observedRevision);
+        unsaved.current = saved ? undefined : { document, basedOn: base, revision: observedRevision };
+      } finally {
+        pendingSaves.current--;
+        if (!pendingSaves.current) setSettledSaves((count) => count + 1);
+      }
+    });
   }, [saveDocument]);
 
-  const changeHistory = useCallback((update: (history: HistoryState) => HistoryState) => {
-    const previous = currentHistory.current;
+  const updateProject = useCallback((update: (project: StoryProject) => StoryProject) => {
+    const previous = currentProject.current;
     const next = update(previous);
     if (next === previous) return;
-    currentHistory.current = next;
-    setHistory(next);
-    if (next.present !== previous.present) void persist(next.present, unsaved.current?.basedOn ?? previous.present);
+    currentProject.current = next;
+    setProject(next);
+    persist(next, previous);
   }, [persist]);
 
-  const doc = history.present;
-  const canUndo = history.past.length > 0;
-  const canRedo = history.future.length > 0;
+  const setSelectedLayerId = useCallback((id: string | null, extend = false) => {
+    setSelection((current) => {
+      if (id === null) return [];
+      if (!extend) return [id];
+      const layers = currentProject.current.screens.find((screen) => screen.id === activeScreenId)?.layers ?? [];
+      const visible = current.filter((selectedId) => layers.some((layer) => layer.id === selectedId && layer.visible));
+      return visible.includes(id) ? visible.filter((selectedId) => selectedId !== id) : [...visible, id];
+    });
+    setEditingLayerId((current) => !extend && current === id ? current : null);
+  }, [activeScreenId]);
 
-  const selectedLayer =
-    doc.layers.find((l) => l.id === selectedLayerId) ?? null;
+  const switchScreen = useCallback((id: string) => {
+    if (id === activeScreenId) return;
+    setRequestedScreenId(id);
+    setSelection([]);
+    setEditingLayerId(null);
+  }, [activeScreenId]);
 
-  /** Push a specific pre-change document snapshot onto the undo stack */
-  const recordSnapshot = useCallback((snapshot: DesignDocument) => {
-    changeHistory((prev) => ({
-      past: [...prev.past.slice(-(MAX_HISTORY - 1)), montageDocument(snapshot)],
-      present: prev.present,
+  const recordSnapshot = useCallback((snapshot: ScreenContent, screenId = activeScreenId) => {
+    const previous = historyByScreen.current.get(screenId) ?? EMPTY_HISTORY;
+    historyByScreen.current.set(screenId, {
+      past: [...previous.past.slice(-(MAX_HISTORY - 1)), montageContent(snapshot)],
       future: [],
-    }));
-  }, [changeHistory]);
+    });
+  }, [activeScreenId]);
 
-  /** Mutate the document, optionally pushing previous present onto history */
-  const updateDocument = useCallback(
-    (updater: (current: DesignDocument) => DesignDocument, recordHistory = true) => {
-      changeHistory((prev) => {
-        const next = updater(prev.present);
-        if (next === prev.present) return prev;
-        if (!recordHistory) {
-          return {
-            ...prev,
-            present: next,
-          };
-        }
-        return {
-          past: [...prev.past.slice(-(MAX_HISTORY - 1)), cloneDoc(prev.present)],
-          present: next,
-          future: [],
-        };
+  const updateDocument = useCallback((
+    update: (screen: StoryScreen) => ScreenContent,
+    recordHistory = true,
+    screenId = activeScreenId,
+  ) => {
+    updateProject((current) => {
+      const screen = current.screens.find(({ id }) => id === screenId);
+      if (!screen) return current;
+      const next = update(screen);
+      if (next === screen) return current;
+      if (recordHistory) recordSnapshot(screen, screenId);
+      return {
+        ...current,
+        screens: current.screens.map((item) => item.id === screenId
+          ? { ...item, background: next.background, layers: next.layers } : item),
+      };
+    });
+  }, [activeScreenId, recordSnapshot, updateProject]);
+
+  const restoreHistory = useCallback((direction: 'undo' | 'redo') => {
+    updateDocument((screen) => {
+      const { past, future } = historyByScreen.current.get(activeScreenId) ?? EMPTY_HISTORY;
+      const restored = direction === 'undo' ? past.at(-1) : future[0];
+      if (!restored) return screen;
+      const current = montageContent(screen);
+      historyByScreen.current.set(activeScreenId, direction === 'undo' ? {
+        past: past.slice(0, -1),
+        future: [current, ...future.slice(0, MAX_HISTORY - 1)],
+      } : {
+        past: [...past.slice(-(MAX_HISTORY - 1)), current],
+        future: future.slice(1),
       });
-    },
-    [changeHistory]
-  );
-
-  const undo = useCallback(() => {
-    changeHistory((prev) => {
-      if (prev.past.length === 0) return prev;
-      const previous = prev.past[prev.past.length - 1];
-      const nextPast = prev.past.slice(0, -1);
-      return {
-        past: nextPast,
-        present: previous,
-        future: [cloneDoc(prev.present), ...prev.future.slice(0, MAX_HISTORY - 1)],
-      };
-    });
+      setSelection((ids) => ids.filter((id) => restored.layers.some((layer) => layer.id === id)));
+      return restored;
+    }, false);
     setEditingLayerId(null);
-  }, [changeHistory]);
+  }, [activeScreenId, updateDocument]);
 
-  const redo = useCallback(() => {
-    changeHistory((prev) => {
-      if (prev.future.length === 0) return prev;
-      const next = prev.future[0];
-      const nextFuture = prev.future.slice(1);
-      return {
-        past: [...prev.past.slice(-(MAX_HISTORY - 1)), cloneDoc(prev.present)],
-        present: next,
-        future: nextFuture,
-      };
-    });
-    setEditingLayerId(null);
-  }, [changeHistory]);
+  const undo = useCallback(() => restoreHistory('undo'), [restoreHistory]);
+  const redo = useCallback(() => restoreHistory('redo'), [restoreHistory]);
 
   const setProjectName = useCallback(
     (projectName: string) => {
-      updateDocument((d) => ({ ...d, projectName }), true);
+      updateProject((current) => current.projectName === projectName ? current : { ...current, projectName });
     },
-    [updateDocument]
+    [updateProject]
   );
 
+  function addScreen() {
+    const id = crypto.randomUUID();
+    updateProject((current) => {
+      const names = new Set(current.screens.map((screen) => screen.name));
+      let number = 1;
+      while (names.has(`Tela ${number}`)) number++;
+      const { background, layers } = createInitialDocument();
+      return { ...current, screens: [...current.screens, { id, name: `Tela ${number}`, background, layers }] };
+    });
+    switchScreen(id);
+  }
+
+  function renameScreen(id: string, name: string) {
+    const label = name.trim();
+    if (!label) return;
+    updateProject((current) => ({
+      ...current,
+      screens: current.screens.map((screen) => screen.id === id ? { ...screen, name: label } : screen),
+    }));
+  }
+
+  function duplicateScreen(source: StoryScreen, localMediaId?: string) {
+    const copy = structuredClone(source);
+    copy.id = crypto.randomUUID();
+    copy.name = `${source.name} (cópia)`;
+    if (localMediaId) copy.background.localMediaId = localMediaId;
+    copy.layers = copy.layers.map((layer) => ({
+      ...layer,
+      id: createId(layer.type === 'text' ? 'txt' : 'wdg'),
+    }));
+    if (!currentProject.current.screens.some((screen) => screen.id === source.id)) return;
+    updateProject((current) => {
+      const position = current.screens.findIndex((screen) => screen.id === source.id);
+      const screens = [...current.screens];
+      screens.splice(position + 1, 0, copy);
+      return { ...current, screens };
+    });
+    switchScreen(copy.id);
+  }
+
+  function moveScreen(id: string, direction: -1 | 1) {
+    updateProject((current) => {
+      const index = current.screens.findIndex((screen) => screen.id === id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= current.screens.length) return current;
+      const screens = [...current.screens];
+      [screens[index], screens[target]] = [screens[target], screens[index]];
+      return { ...current, screens };
+    });
+  }
+
+  function deleteScreen(id: string) {
+    const { screens } = currentProject.current;
+    const index = screens.findIndex((screen) => screen.id === id);
+    if (index < 0 || screens.length === 1) return;
+    updateProject((current) => ({ ...current, screens: current.screens.filter((screen) => screen.id !== id) }));
+    historyByScreen.current.delete(id);
+    if (id === activeScreenId) switchScreen((screens[index + 1] ?? screens[index - 1]).id);
+  }
+
+  function resetScreen() {
+    updateDocument((screen) => screen.layers.length ? { ...screen, layers: [] } : screen);
+    setSelectedLayerId(null);
+  }
+
+  function alignLayers(alignment: Alignment, bounds: ReadonlyMap<string, LayerBounds>) {
+    updateDocument((screen) => {
+      const layers = alignLayerPositions(screen.layers, selectedLayerIds, bounds, alignment);
+      return layers === screen.layers ? screen : { ...screen, layers };
+    });
+  }
+
   const updateBackground = useCallback(
-    (patch: Partial<BackgroundConfig>, recordHistory = true) => {
+    (patch: Partial<BackgroundConfig>, recordHistory = true, screenId?: string, expected?: BackgroundConfig) => {
       updateDocument(
-        (d) => ({
-          ...d,
-          background: {
-            ...d.background,
-            ...(patch.mediaUrl || patch.type === 'solid' || patch.type === 'gradient' ? { localMediaId: undefined } : {}),
-            ...patch,
-          },
-        }),
-        recordHistory
+        (screen) => {
+          if (expected && screen.background !== expected
+            && JSON.stringify(montageContent({ background: screen.background, layers: [] }).background)
+              !== JSON.stringify(montageContent({ background: expected, layers: [] }).background)) return screen;
+          const replacesLocalMedia = patch.mediaUrl || patch.type === 'solid' || patch.type === 'gradient';
+          return {
+            ...screen,
+            background: {
+              ...screen.background,
+              ...(replacesLocalMedia ? { localMediaId: undefined } : {}),
+              ...patch,
+            },
+          };
+        },
+        recordHistory,
+        screenId,
       );
     },
     [updateDocument]
@@ -215,7 +335,7 @@ export function useEditorStore(workspace: WorkspaceController) {
         ...d,
         layers: d.layers.filter((layer) => layer.id !== id),
       }));
-      setSelectedLayerId((curr) => (curr === id ? null : curr));
+      setSelection((current) => current.filter((selectedId) => selectedId !== id));
       setEditingLayerId((curr) => (curr === id ? null : curr));
     },
     [updateDocument]
@@ -275,6 +395,7 @@ export function useEditorStore(workspace: WorkspaceController) {
           l.id === id ? { ...l, visible: !l.visible } : l
         ),
       }));
+      setSelection((current) => current.length > 1 ? current.filter((selectedId) => selectedId !== id) : current);
     },
     [updateDocument]
   );
@@ -311,7 +432,7 @@ export function useEditorStore(workspace: WorkspaceController) {
 
   const applyTemplate = useCallback(
     (templateDoc: DesignDocument) => {
-      const cloned = cloneDoc(templateDoc);
+      const cloned = structuredClone(templateDoc);
       // Regenerate layer IDs to keep React keys crisp
       cloned.layers = cloned.layers.map((l) => ({
         ...l,
@@ -326,8 +447,8 @@ export function useEditorStore(workspace: WorkspaceController) {
 
   const saveCurrentAsTemplate = useCallback(
     (name: string) => {
-      const cleanName = name.trim() || doc.projectName || 'Meu Template';
-      const cloned = cloneDoc(doc);
+      const cleanName = name.trim() || doc.name;
+      const cloned: DesignDocument = { ...montageContent(doc), projectName: doc.name };
       const newTemplate: SavedTemplate = {
         id: createId('tpl'),
         name: cleanName,
@@ -359,13 +480,23 @@ export function useEditorStore(workspace: WorkspaceController) {
   };
 
   return {
+    project,
     doc,
-    canUndo,
-    canRedo,
+    switchScreen,
+    addScreen,
+    renameScreen,
+    duplicateScreen,
+    moveScreen,
+    deleteScreen,
+    resetScreen,
+    alignLayers,
+    canUndo: history.past.length > 0,
+    canRedo: history.future.length > 0,
     undo,
     redo,
     recordSnapshot,
     selectedLayerId,
+    selectedLayerIds,
     setSelectedLayerId,
     selectedLayer,
     editingLayerId,
@@ -397,7 +528,7 @@ export function useEditorStore(workspace: WorkspaceController) {
     insertFavorite,
     retryDocument: () => {
       const failed = unsaved.current;
-      if (failed) void persist(failed.document, failed.basedOn, failed.revision);
+      if (failed && !pendingSaves.current) persist(failed.document, failed.basedOn, failed.revision);
     },
   };
 }

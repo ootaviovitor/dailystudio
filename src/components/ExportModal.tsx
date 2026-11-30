@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AlertCircle, CheckCircle2, Film, Image as ImageIcon, X } from 'lucide-react';
 import { ExportProgressState } from '../types';
 
@@ -13,6 +13,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onCancel,
   onClose,
 }) => {
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.active) dialog.current?.focus();
+  }, [state.active]);
   if (!state.active) return null;
 
   const isDone = state.progress >= 100 && !state.error;
@@ -20,10 +24,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   return (
     <div
+      ref={dialog}
+      tabIndex={-1}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        if (isDone || hasError) onClose();
+        else onCancel();
+      }}
     >
       <div className="w-full max-w-[420px] rounded-xl bg-[#141417] border border-[#27272A] shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#222226]">

@@ -4,18 +4,24 @@ import { AuthForms } from './AuthForms';
 import { AuthErrorMessage, AuthScreen, primaryButton, textButton } from './AuthScreen';
 import { authClient } from './client';
 import { getAuthFailure } from './errors';
+import type { AccountProfile } from '../types';
 
 const Editor = lazy(() => import('../App'));
 
 const OFFLINE_ACCOUNT = 'daily-studio-offline-account';
 const PENDING_SIGN_OUT = 'daily-studio-pending-sign-out';
-type OfflineAccount = { userId: string; expiresAt: number };
+type OfflineAccount = AccountProfile & { userId: string; expiresAt: number };
 
 function readOfflineAccount(): OfflineAccount | null {
   try {
     const account = JSON.parse(localStorage.getItem(OFFLINE_ACCOUNT) ?? 'null');
-    return typeof account?.userId === 'string' && Number.isFinite(account.expiresAt) && account.expiresAt > Date.now()
-      ? account : null;
+    if (typeof account?.userId !== 'string' || !Number.isFinite(account.expiresAt) || account.expiresAt <= Date.now()) return null;
+    return {
+      userId: account.userId,
+      expiresAt: account.expiresAt,
+      email: typeof account.email === 'string' ? account.email : undefined,
+      image: typeof account.image === 'string' ? account.image : undefined,
+    };
   } catch {
     return null;
   }
@@ -29,8 +35,9 @@ function pendingSignOut() {
   }
 }
 
-function AccountWorkspace({ userId, signOut, offline, canSync }: {
+function AccountWorkspace({ userId, profile, signOut, offline, canSync }: {
   userId: string;
+  profile: AccountProfile;
   signOut: () => Promise<void>;
   offline: boolean;
   canSync: boolean;
@@ -97,7 +104,7 @@ function AccountWorkspace({ userId, signOut, offline, canSync }: {
 
   return (
     <Suspense fallback={<AuthScreen title="Daily Studio"><p role="status" className="text-sm text-zinc-400">Abrindo editor…</p></AuthScreen>}>
-      <Editor userId={userId} offline={offline} canSync={canSync} onSignOut={leave} signingOut={signingOut} signOutError={signOutError} />
+      <Editor userId={userId} profile={profile} offline={offline} canSync={canSync} onSignOut={leave} signingOut={signingOut} signOutError={signOutError} />
     </Suspense>
   );
 }
@@ -105,6 +112,8 @@ function AccountWorkspace({ userId, signOut, offline, canSync }: {
 export function AuthGate() {
   const session = authClient.useSession();
   const user = session.data?.user;
+  const email = user?.email;
+  const image = user?.image;
   const expiry = new Date(session.data?.session?.expiresAt ?? 0).getTime();
   const verifiedId = user?.emailVerified === true && session.data?.session && expiry > Date.now() ? user.id : undefined;
   const [lastCheck, setLastCheck] = useState<'initial' | 'ready' | 'error'>('initial');
@@ -145,7 +154,7 @@ export function AuthGate() {
 
   useEffect(() => {
     if (signedOut || offline || sessionError || session.isPending || session.isRefetching) return;
-    const next = verifiedId ? { userId: verifiedId, expiresAt: expiry } : null;
+    const next = verifiedId ? { userId: verifiedId, expiresAt: expiry, email, image } : null;
     try {
       if (next) localStorage.setItem(OFFLINE_ACCOUNT, JSON.stringify(next));
       else localStorage.removeItem(OFFLINE_ACCOUNT);
@@ -153,7 +162,7 @@ export function AuthGate() {
       // The in-memory session still works when browser storage is unavailable.
     }
     setPermission(next);
-  }, [signedOut, offline, sessionError, session.isPending, session.isRefetching, verifiedId, expiry]);
+  }, [signedOut, offline, sessionError, session.isPending, session.isRefetching, verifiedId, expiry, email, image]);
 
   useEffect(() => {
     if (!permission) return;
@@ -201,7 +210,7 @@ export function AuthGate() {
   }
 
   if (offline && permission && permission.expiresAt > Date.now()) {
-    return <AccountWorkspace key={permission.userId} userId={permission.userId} signOut={signOut} offline canSync={false} />;
+    return <AccountWorkspace key={permission.userId} userId={permission.userId} profile={permission} signOut={signOut} offline canSync={false} />;
   }
 
   if (sessionError || (lastCheck === 'error' && session.isRefetching)) {
@@ -225,5 +234,5 @@ export function AuthGate() {
     return <AuthForms unverifiedEmail={user?.email} onSessionChange={session.refetch} />;
   }
 
-  return <AccountWorkspace key={verifiedId} userId={verifiedId} signOut={signOut} offline={false} canSync={!session.isRefetching} />;
+  return <AccountWorkspace key={verifiedId} userId={verifiedId} profile={{ email, image }} signOut={signOut} offline={false} canSync={!session.isRefetching} />;
 }
