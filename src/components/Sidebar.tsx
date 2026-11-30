@@ -9,6 +9,7 @@ import {
   Image as ImageIcon,
   LayoutGrid,
   LayoutTemplate,
+  ListChecks,
   Plus,
   Star,
   Trash2,
@@ -486,6 +487,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </div>
                     ),
                   },
+                  {
+                    type: 'taskList' as WidgetType,
+                    title: 'Lista de Tarefas',
+                    desc: 'Checklist do dia com título editável, itens e percentual de progresso.',
+                    icon: ListChecks,
+                    preview: (
+                      <div className="flex items-center gap-2 text-[11px] text-[#F4F4F5]">
+                        <ListChecks size={16} className="text-green-400 shrink-0" />
+                        <span className="font-semibold">3/4 tarefas</span>
+                      </div>
+                    ),
+                  },
                 ] as const
               ).map((item) => {
                 const Icon = item.icon;
@@ -692,7 +705,7 @@ function FavoritesList({ favorites, onInsert, onRemove }: {
         {favorites.map((favorite) => {
           const { layer } = favorite;
           const Icon = layer.type === 'text' ? Type : layer.widgetType === 'check' ? CheckCircle2
-            : layer.widgetType === 'clock' ? Clock : AtSign;
+            : layer.widgetType === 'clock' ? Clock : layer.widgetType === 'mention' ? AtSign : ListChecks;
           const title = layer.type === 'text' ? layer.text.trim()
             : layer.check?.text || layer.mention?.label;
           const name = title || layer.name;

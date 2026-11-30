@@ -17,11 +17,18 @@ const layer = z.discriminatedUnion('type', [
     stylePreset: z.enum(['clean', 'solid', 'glass', 'neon']), lineHeight: z.number(),
   }),
   baseLayer.extend({
-    type: z.literal('widget'), widgetType: z.enum(['clock', 'check', 'mention']), scale: z.number(),
+    type: z.literal('widget'), widgetType: z.enum(['clock', 'check', 'mention', 'taskList']), scale: z.number(),
     theme: z.enum(['light', 'dark', 'frosted', 'gradient']),
     clock: z.object({ mode: z.enum(['auto', 'manual']), manualTime: z.string(), visual: z.enum(['minimal', 'glass', 'retro']), showDate: z.boolean() }).optional(),
     check: z.object({ text: z.string() }).optional(),
     mention: z.object({ kind: z.enum(['mention', 'location']), label: z.string() }).optional(),
+    taskList: z.object({
+      title: z.string(),
+      items: z.array(z.object({ id: z.string(), text: z.string(), done: z.boolean() })),
+      showPercentage: z.boolean(),
+      backgroundMode: z.enum(['none', 'card', 'custom']),
+      customBackgroundColor: z.string(),
+    }).optional(),
   }),
 ]);
 

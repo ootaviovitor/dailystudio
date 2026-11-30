@@ -11,6 +11,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  ListChecks,
   Lock,
   MapPin,
   RotateCcw,
@@ -32,7 +33,7 @@ import {
   WidgetLayer,
   WidgetTheme,
 } from '../types';
-import { FONT_FAMILIES, TEXT_COLOR_SWATCHES } from '../data/presets';
+import { createId, FONT_FAMILIES, TEXT_COLOR_SWATCHES } from '../data/presets';
 import {
   clamp,
   getLayerScale,
@@ -114,6 +115,8 @@ export const Inspector: React.FC<InspectorProps> = ({
         ) : (
           <AtSign size={13} className="shrink-0 text-[#A1A1AA]" />
         );
+      case 'taskList':
+        return <ListChecks size={13} className="shrink-0 text-[#A1A1AA]" />;
     }
   };
 
@@ -124,6 +127,9 @@ export const Inspector: React.FC<InspectorProps> = ({
     }
     if (layer.widgetType === 'mention' && layer.mention?.label) {
       return layer.mention.label;
+    }
+    if (layer.widgetType === 'taskList' && layer.taskList?.title) {
+      return layer.taskList.title;
     }
     return layer.name;
   };
@@ -874,6 +880,149 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
               }
               className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
             />
+          </div>
+        </>
+      )}
+
+      {/* Task List Widget Specific Fields */}
+      {layer.widgetType === 'taskList' && layer.taskList && (
+        <>
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-medium text-[#8E8E93]">
+              Titulo
+            </label>
+            <input
+              type="text"
+              value={layer.taskList.title}
+              onChange={(e) =>
+                onUpdate({ taskList: { ...layer.taskList!, title: e.target.value } }, true)
+              }
+              className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-medium text-[#8E8E93]">
+              Tarefas ({layer.taskList.items.length})
+            </span>
+            <div className="space-y-1 max-h-[200px] overflow-y-auto pr-1">
+              {layer.taskList.items.map((item, index) => (
+                <div key={item.id} className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={item.text}
+                    onChange={(e) => {
+                      const newItems = [...layer.taskList!.items];
+                      newItems[index] = { ...newItems[index], text: e.target.value };
+                      onUpdate({ taskList: { ...layer.taskList!, items: newItems } }, true);
+                    }}
+                    className="flex-1 rounded-md bg-[#18181B] border border-[#27272A] px-2 py-1 text-[11px] text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const newItems = layer.taskList!.items.filter((_, i) => i !== index);
+                      onUpdate({ taskList: { ...layer.taskList!, items: newItems } }, true);
+                    }}
+                    className="p-1 rounded text-[#71717A] hover:text-[#FCA5A5] hover:bg-[#27272A] transition-colors cursor-pointer bg-transparent border-none"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                  <div className="flex flex-col">
+                    <button
+                      type="button"
+                      disabled={index === 0}
+                      onClick={() => {
+                        const newItems = [...layer.taskList!.items];
+                        [newItems[index - 1], newItems[index]] = [newItems[index], newItems[index - 1]];
+                        onUpdate({ taskList: { ...layer.taskList!, items: newItems } }, true);
+                      }}
+                      className="p-0.5 rounded text-[#71717A] hover:text-white disabled:opacity-30 cursor-pointer bg-transparent border-none"
+                    >
+                      <ArrowUpToLine size={10} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={index === layer.taskList!.items.length - 1}
+                      onClick={() => {
+                        const newItems = [...layer.taskList!.items];
+                        [newItems[index], newItems[index + 1]] = [newItems[index + 1], newItems[index]];
+                        onUpdate({ taskList: { ...layer.taskList!, items: newItems } }, true);
+                      }}
+                      className="p-0.5 rounded text-[#71717A] hover:text-white disabled:opacity-30 cursor-pointer bg-transparent border-none"
+                    >
+                      <ArrowDownToLine size={10} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const newItems = [...layer.taskList!.items, { id: createId('item'), text: '', done: false }];
+                onUpdate({ taskList: { ...layer.taskList!, items: newItems } }, true);
+              }}
+              className="w-full rounded-lg border border-dashed border-[#27272A] py-2 text-[11px] font-medium text-[#71717A] hover:text-[#F4F4F5] hover:border-[#52525B] transition-colors cursor-pointer bg-transparent"
+            >
+              + Adicionar tarefa
+            </button>
+          </div>
+
+          <label className="flex items-center justify-between text-xs text-[#D4D4D8] cursor-pointer">
+            <span>Exibir porcentagem</span>
+            <input
+              type="checkbox"
+              checked={layer.taskList.showPercentage}
+              onChange={(e) =>
+                onUpdate({ taskList: { ...layer.taskList!, showPercentage: e.target.checked } }, true)
+              }
+              className="accent-[#F4F4F5] h-3.5 w-3.5 cursor-pointer"
+            />
+          </label>
+
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-medium text-[#8E8E93]">Fundo</span>
+            <div className="grid grid-cols-3 gap-1">
+              {[
+                { id: 'none' as const, label: 'Sem fundo' },
+                { id: 'card' as const, label: 'Cartao' },
+                { id: 'custom' as const, label: 'Personalizar' },
+              ].map((opt) => {
+                const active = layer.taskList!.backgroundMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdate({ taskList: { ...layer.taskList!, backgroundMode: opt.id } }, true)
+                    }
+                    className={`rounded-md py-1.5 text-[11px] font-medium border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#27272A] border-[#71717A] text-white'
+                        : 'bg-[#18181B] border-[#27272A] text-[#8E8E93] hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            {layer.taskList.backgroundMode === 'custom' && (
+              <div className="flex items-center gap-2 mt-1.5">
+                <input
+                  type="color"
+                  value={layer.taskList.customBackgroundColor}
+                  onChange={(e) =>
+                    onUpdate({ taskList: { ...layer.taskList!, customBackgroundColor: e.target.value } }, true)
+                  }
+                  className="h-6 w-7 cursor-pointer rounded border border-[#52525B] bg-transparent"
+                />
+                <span className="text-[10px] text-[#71717A] font-ui-mono">
+                  {layer.taskList.customBackgroundColor}
+                </span>
+              </div>
+            )}
           </div>
         </>
       )}

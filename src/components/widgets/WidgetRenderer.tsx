@@ -4,6 +4,7 @@ import { getLayerLayoutWidth } from '../../utils/layerGeometry';
 import { CheckWidget } from './CheckWidget';
 import { ClockWidget } from './ClockWidget';
 import { MentionWidget } from './MentionWidget';
+import { TaskListWidget } from './TaskListWidget';
 
 interface WidgetRendererProps {
   layer: WidgetLayer;
@@ -66,6 +67,19 @@ function WidgetContent({
           isEditing={isEditing}
           onChange={(patch) =>
             onUpdateWidgetData({ mention: { ...layer.mention!, ...patch } })
+          }
+          onFinishEdit={onFinishEdit}
+        />
+      );
+    case 'taskList':
+      if (!layer.taskList) return null;
+      return (
+        <TaskListWidget
+          data={layer.taskList}
+          theme={layer.theme}
+          isEditing={isEditing}
+          onChange={(patch) =>
+            onUpdateWidgetData({ taskList: { ...layer.taskList!, ...patch } })
           }
           onFinishEdit={onFinishEdit}
         />

@@ -17,7 +17,7 @@ export type TextStylePreset = 'clean' | 'solid' | 'glass' | 'neon';
 
 export type TextAlignment = 'left' | 'center' | 'right';
 
-export type WidgetType = 'clock' | 'check' | 'mention';
+export type WidgetType = 'clock' | 'check' | 'mention' | 'taskList';
 
 export type WidgetTheme = 'light' | 'dark' | 'frosted' | 'gradient';
 
@@ -82,10 +82,25 @@ export interface MentionWidgetData {
   label: string;
 }
 
+export interface TaskItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface TaskListWidgetData {
+  title: string;
+  items: TaskItem[];
+  showPercentage: boolean;
+  backgroundMode: 'none' | 'card' | 'custom';
+  customBackgroundColor: string;
+}
+
 export type WidgetData =
   | { widgetType: 'clock'; data: ClockWidgetData }
   | { widgetType: 'check'; data: CheckWidgetData }
-  | { widgetType: 'mention'; data: MentionWidgetData };
+  | { widgetType: 'mention'; data: MentionWidgetData }
+  | { widgetType: 'taskList'; data: TaskListWidgetData };
 
 export interface WidgetLayer extends BaseLayer {
   type: 'widget';
@@ -95,6 +110,7 @@ export interface WidgetLayer extends BaseLayer {
   clock?: ClockWidgetData;
   check?: CheckWidgetData;
   mention?: MentionWidgetData;
+  taskList?: TaskListWidgetData;
 }
 
 export type Layer = TextLayer | WidgetLayer;

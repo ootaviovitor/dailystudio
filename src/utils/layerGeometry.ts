@@ -16,7 +16,7 @@ export function getLayerScale(layer: Layer) {
 }
 
 export function keepsWidgetProportions(layer: Layer) {
-  return layer.type === 'widget' && (layer.widgetType === 'check' || layer.widgetType === 'mention');
+  return layer.type === 'widget' && (layer.widgetType === 'check' || layer.widgetType === 'mention' || layer.widgetType === 'taskList');
 }
 
 export function getScaleLimits(layer: Layer) {
@@ -44,6 +44,7 @@ export function getMinLayerWidth(layer: Layer) {
   if (layer.type === 'text') return getTextPadding(layer).x * 2 + layer.fontSize * 1.4;
   if (layer.widgetType === 'check') return 204;
   if (layer.widgetType === 'mention') return 172;
+  if (layer.widgetType === 'taskList') return 280;
   return layer.clock?.visual === 'minimal' || layer.clock?.visual === 'glass'
     ? 0
     : MIN_RETRO_CLOCK_WIDTH;

@@ -260,6 +260,26 @@ export function createWidgetLayer(widgetType: WidgetType): WidgetLayer {
           label: 'HOME OFFICE · SÃO PAULO',
         },
       };
+    case 'taskList':
+      return {
+        ...base,
+        name: 'Lista de Tarefas',
+        widgetType: 'taskList',
+        y: 1060,
+        theme: 'frosted',
+        taskList: {
+          title: 'Tarefas do Dia',
+          items: [
+            { id: createId('item'), text: 'Estudar por 90 min', done: false },
+            { id: createId('item'), text: 'Revisar anotações', done: true },
+            { id: createId('item'), text: 'Ler 20 páginas', done: false },
+            { id: createId('item'), text: 'Sem redes sociais', done: false },
+          ],
+          showPercentage: true,
+          backgroundMode: 'card',
+          customBackgroundColor: '#FFFFFF',
+        },
+      };
   }
 }
 
