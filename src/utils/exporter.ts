@@ -119,7 +119,13 @@ export async function exportStageAsPng(
   triggerDownload(dataUrl, 'story-design.png');
 }
 
-export function getPreferredVideoMime(): { mimeType: string; extension: 'mp4' | 'webm'; label: string } {
+type VideoFormat = { mimeType: string; extension: 'mp4' | 'webm'; label: string };
+
+const webmFallback: VideoFormat = {
+  mimeType: 'video/webm;codecs=vp8,opus', extension: 'webm', label: 'WebM (VP8)',
+};
+
+export function getPreferredVideoMime(): VideoFormat {
   if (typeof MediaRecorder === 'undefined') {
     return { mimeType: 'video/webm', extension: 'webm', label: 'WebM' };
   }
@@ -145,7 +151,7 @@ export interface VideoExportOptions {
   videoEl: HTMLVideoElement;
   background: BackgroundConfig;
   signal: AbortSignal;
-  onProgress: (percent: number, statusText: string) => void;
+  onProgress: (percent: number, statusText: string, format?: string) => void;
 }
 
 export async function exportStageAsVideo({
@@ -197,160 +203,164 @@ export async function exportStageAsVideo({
     }
   };
 
+  const drawFrame = () => {
+    drawCoverVideoFrame(ctx, videoEl, background);
+    ctx.drawImage(overlayImg, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  };
+  const preferred = getPreferredVideoMime();
+  const formats = [preferred];
+  if (preferred.mimeType !== webmFallback.mimeType && MediaRecorder.isTypeSupported(webmFallback.mimeType)) {
+    formats.push(webmFallback);
+  }
+
   videoEl.pause();
   videoEl.loop = false;
-
-  // Seek to start cleanly
-  if (videoEl.currentTime > 0.02) {
-    await new Promise<void>((resolve) => {
-      const onSeeked = () => {
-        videoEl.removeEventListener('seeked', onSeeked);
-        resolve();
-      };
-      videoEl.addEventListener('seeked', onSeeked, { once: true });
-      videoEl.currentTime = 0;
-    });
-  }
-
-  if (signal.aborted) {
-    restoreVideo();
-    return;
-  }
-
-  // Draw initial frame before starting MediaRecorder
-  drawCoverVideoFrame(ctx, videoEl, background);
-  ctx.drawImage(overlayImg, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-  const canvasStream = canvas.captureStream(30);
-  const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
-
-  // Attempt to attach audio track from the background video if unmuted and supported
   try {
-    const captureFn =
-      (videoEl as HTMLVideoElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream })
-        .captureStream ||
-      (videoEl as HTMLVideoElement & { mozCaptureStream?: () => MediaStream }).mozCaptureStream;
-    if (captureFn && !prevMuted) {
-      const vidStream = captureFn.call(videoEl);
-      const audioTracks = vidStream.getAudioTracks();
-      if (audioTracks.length > 0) {
-        tracks.push(...audioTracks);
+    for (const format of formats) {
+      try {
+        const blob = await recordVideo(canvas, videoEl, drawFrame, signal, onProgress, format);
+        if (signal.aborted) return;
+        // An encoder can report success and emit only the container header.
+        if (!blob || blob.size <= 128) throw new Error('A gravação não produziu um vídeo válido.');
+        const url = URL.createObjectURL(blob);
+        onProgress(100, 'Download concluído!', format.label);
+        triggerDownload(url, 'story-design.' + format.extension);
+        window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+        return;
+      } catch (error) {
+        if (signal.aborted) return;
+        if (format === formats.at(-1)) throw error;
       }
     }
-  } catch {
-    // Proceed cleanly with video-only track if audio capture is restricted
+  } finally {
+    restoreVideo();
   }
+}
 
+async function recordVideo(
+  canvas: HTMLCanvasElement,
+  video: HTMLVideoElement,
+  drawFrame: () => void,
+  signal: AbortSignal,
+  onProgress: VideoExportOptions['onProgress'],
+  format: VideoFormat,
+): Promise<Blob | null> {
+  video.pause();
+  if (video.currentTime > 0.02) {
+    await new Promise<void>((resolve) => {
+      const finishSeek = () => {
+        video.removeEventListener('seeked', finishSeek);
+        signal.removeEventListener('abort', finishSeek);
+        resolve();
+      };
+      video.addEventListener('seeked', finishSeek);
+      signal.addEventListener('abort', finishSeek);
+      video.currentTime = 0;
+      if (signal.aborted) finishSeek();
+    });
+  }
+  if (signal.aborted) return null;
+
+  drawFrame();
+  const canvasStream = canvas.captureStream(30);
+  const canvasTrack = canvasStream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
+  const tracks: MediaStreamTrack[] = [canvasTrack];
+  try {
+    const source = video as HTMLVideoElement & {
+      captureStream?: () => MediaStream;
+      mozCaptureStream?: () => MediaStream;
+    };
+    const capture = source.captureStream ?? source.mozCaptureStream;
+    if (capture && !video.muted) {
+      tracks.push(...capture.call(video).getAudioTracks());
+    }
+  } catch {
+    // Audio capture is optional. Keep recording the canvas if it is unavailable.
+  }
   const combinedStream = new MediaStream(tracks);
-  const { mimeType, extension } = getPreferredVideoMime();
-
-  const recorderOptions: MediaRecorderOptions = {
-    videoBitsPerSecond: 6_000_000,
-  };
-  if (mimeType) {
-    recorderOptions.mimeType = mimeType;
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(combinedStream, {
+      videoBitsPerSecond: 6_000_000,
+      ...(format.mimeType ? { mimeType: format.mimeType } : {}),
+    });
+  } catch (error) {
+    for (const track of tracks) track.stop();
+    throw error;
   }
 
   const chunks: Blob[] = [];
-  const recorder = new MediaRecorder(combinedStream, recorderOptions);
+  const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 10;
+  onProgress(10, 'Gravando vídeo em 1080×1920...', format.label);
 
-  recorder.ondataavailable = (ev) => {
-    if (ev.data && ev.data.size > 0) {
-      chunks.push(ev.data);
-    }
-  };
-
-  let rafId = 0;
-  const duration = Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 10;
-
-  onProgress(10, 'Gravando vídeo em 1080×1920...');
-
-  await new Promise<void>((resolve, reject) => {
+  return new Promise<Blob | null>((resolve, reject) => {
     let finished = false;
-
+    let frame = 0;
     const cleanup = () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      videoEl.removeEventListener('ended', handleEnded);
+      cancelAnimationFrame(frame);
+      video.removeEventListener('ended', handleEnded);
       signal.removeEventListener('abort', handleAbort);
-      canvasStream.getTracks().forEach((t) => t.stop());
+      for (const track of tracks) track.stop();
     };
-
-    const finishRecording = () => {
+    const finish = () => {
       if (finished) return;
       finished = true;
-      cleanup();
-      if (recorder.state !== 'inactive') {
-        recorder.stop();
-      }
+      if (recorder.state !== 'inactive') recorder.stop();
     };
-
     const handleEnded = () => {
-      drawCoverVideoFrame(ctx, videoEl, background);
-      ctx.drawImage(overlayImg, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      drawFrame();
+      canvasTrack.requestFrame?.();
       onProgress(98, 'Finalizando arquivo...');
-      finishRecording();
+      finish();
+    };
+    const handleAbort = () => {
+      finish();
+      cleanup();
+      resolve(null);
+    };
+    const render = () => {
+      if (finished) return;
+      drawFrame();
+      const percent = Math.min(96, Math.max(10, Math.round((video.currentTime / duration) * 86) + 10));
+      onProgress(percent, 'Renderizando ' + video.currentTime.toFixed(1) + 's / ' + duration.toFixed(1) + 's');
+      if (video.ended || video.currentTime >= duration - 0.04) {
+        handleEnded();
+      } else {
+        frame = requestAnimationFrame(render);
+      }
     };
 
-    const handleAbort = () => {
-      if (finished) return;
+    recorder.ondataavailable = ({ data }) => {
+      if (data.size) chunks.push(data);
+    };
+    recorder.onerror = () => {
       finished = true;
       cleanup();
-      if (recorder.state !== 'inactive') {
-        recorder.stop();
-      }
-      restoreVideo();
-      resolve();
-    };
-
-    recorder.onerror = () => {
-      cleanup();
-      restoreVideo();
       reject(new Error('Erro durante a gravação do vídeo.'));
     };
-
     recorder.onstop = () => {
-      if (signal.aborted) {
-        restoreVideo();
-        resolve();
-        return;
-      }
-      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
-      const url = URL.createObjectURL(blob);
-      onProgress(100, 'Download concluído!');
-      triggerDownload(url, `story-design.${extension}`);
-      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-      restoreVideo();
-      resolve();
+      finished = true;
+      cleanup();
+      resolve(new Blob(chunks, { type: recorder.mimeType || format.mimeType || 'video/webm' }));
     };
 
+    try {
+      recorder.start(250);
+    } catch (error) {
+      cleanup();
+      reject(error);
+      return;
+    }
+
+    // Keep the canvas track alive until the recorder delivers its final chunk.
+    video.addEventListener('ended', handleEnded);
     signal.addEventListener('abort', handleAbort);
-    videoEl.addEventListener('ended', handleEnded);
-
-    const renderLoop = () => {
-      if (finished || signal.aborted) return;
-      drawCoverVideoFrame(ctx, videoEl, background);
-      ctx.drawImage(overlayImg, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-      const pct = Math.min(96, Math.max(10, Math.round((videoEl.currentTime / duration) * 86) + 10));
-      onProgress(pct, `Renderizando ${videoEl.currentTime.toFixed(1)}s / ${duration.toFixed(1)}s`);
-
-      if (videoEl.ended || videoEl.currentTime >= duration - 0.04) {
-        handleEnded();
-        return;
-      }
-      rafId = requestAnimationFrame(renderLoop);
-    };
-
-    recorder.start(250);
-    videoEl
-      .play()
-      .then(() => {
-        rafId = requestAnimationFrame(renderLoop);
-      })
-      .catch((err) => {
-        cleanup();
-        restoreVideo();
-        reject(err instanceof Error ? err : new Error('Não foi possível reproduzir o vídeo para gravação.'));
-      });
+    drawFrame();
+    canvasTrack.requestFrame?.();
+    void video.play().then(render).catch((error: unknown) => {
+      finish();
+      cleanup();
+      reject(error);
+    });
   });
 }
