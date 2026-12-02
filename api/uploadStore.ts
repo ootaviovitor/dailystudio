@@ -176,6 +176,7 @@ export function createUploadStore(pool: Pool): UploadStore {
         'UPDATE daily_studio.upload_files f SET consumed_at = now() ' +
         'FROM daily_studio.upload_sessions s ' +
         'WHERE f.id = $1 AND f.session_id = s.id AND s.user_id = $2 AND f.consumed_at IS NULL ' +
+        'AND s.expires_at > now() ' +
         'RETURNING f.id, f.session_id, f.blob_url, f.tipo, f.mime, f.tamanho, f.created_at, f.consumed_at',
         [id, userId],
       );
