@@ -146,6 +146,9 @@ export async function recordCompletedUpload(input: {
     type,
     mime: info.contentType,
     size: info.size,
+  }).then((file) => {
+    if (file.sessionId !== input.session.id) throw new UploadError('UPLOAD_INVALID_BLOB', 400);
+    return file;
   });
 }
 

@@ -11,6 +11,7 @@ import {
   LayoutTemplate,
   ListChecks,
   Plus,
+  QrCode,
   Star,
   Trash2,
   Type,
@@ -39,7 +40,8 @@ interface SidebarProps {
   onChangeTab: (tab: SidebarTab) => void;
   background: BackgroundConfig;
   onUpdateBackground: (patch: Partial<BackgroundConfig>, recordHistory?: boolean) => void;
-  onSelectMedia: (file: File, type: 'image' | 'video') => Promise<void>;
+  onSelectMedia: (file: File, type: 'image' | 'video') => Promise<boolean>;
+  onOpenPhoneUpload: () => void;
   onAddText: (preset: TextStylePreset) => void;
   onAddWidget: (widgetType: WidgetType) => void;
   onApplyTemplate: (doc: DesignDocument) => void;
@@ -65,6 +67,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   background,
   onUpdateBackground,
   onSelectMedia,
+  onOpenPhoneUpload,
   onAddText,
   onAddWidget,
   onApplyTemplate,
@@ -181,6 +184,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <span className="text-[10px] text-[#71717A]">MP4 · WEBM · MOV</span>
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={onOpenPhoneUpload}
+                  className="flex w-full items-center gap-3 rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2.5 text-left transition-colors hover:border-[#3F3F46] hover:bg-[#222226] cursor-pointer"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#27272A] bg-[#111113] text-[#D4D4D8]">
+                    <QrCode size={15} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-xs font-medium text-[#E4E4E7]">Enviar do celular</span>
+                    <span className="block text-[10px] text-[#71717A]">Leia o QR Code com a câmera</span>
+                  </span>
+                </button>
 
                 {(background.type === 'image' || background.type === 'video') &&
                   background.mediaUrl && (

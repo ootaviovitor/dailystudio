@@ -7,13 +7,31 @@ import {Readable} from 'node:stream';
 import {defineConfig, loadEnv, type Connect} from 'vite';
 import {handleNeonAuthRequest} from './api/neon-auth.ts';
 import {handleEditorRequest} from './api/editor.ts';
+import {handleUploadSessionsRequest} from './api/upload-sessions.ts';
+import {handleUploadStatusRequest} from './api/upload-status.ts';
+import {handleUploadRequest} from './api/upload.ts';
+import {handleUploadCompleteRequest} from './api/upload-complete.ts';
+import {handleUploadFileRequest} from './api/upload-file.ts';
+
+const apiHandlers: Record<string, (request: Request, env?: Record<string, string>) => Promise<Response>> = {
+  '/api/editor': handleEditorRequest,
+  '/api/upload-sessions': handleUploadSessionsRequest,
+  '/api/upload-status': handleUploadStatusRequest,
+  '/api/upload': handleUploadRequest,
+  '/api/upload-complete': handleUploadCompleteRequest,
+  '/api/upload-file': handleUploadFileRequest,
+};
 
 function apiMiddleware(env: Record<string, string>, scheme: string): Connect.NextHandleFunction {
   return async (req, res, next) => {
     const route = req.url?.split('?')[0];
-    const handler = route === '/api/editor' ? handleEditorRequest
-      : route?.startsWith('/api/auth/') ? handleNeonAuthRequest : null;
-    if (!handler) return next();
+    if (route === '/enviar') {
+      req.url = '/upload.html' + (req.url?.slice(route.length) ?? '');
+      return next();
+    }
+    const handler = route ? apiHandlers[route] : undefined;
+    const authHandler = !handler && route?.startsWith('/api/auth/');
+    if (!handler && !authHandler) return next();
     try {
       const headers = new Headers();
       for (const [key, value] of Object.entries(req.headersDistinct)) {
@@ -25,7 +43,7 @@ function apiMiddleware(env: Record<string, string>, scheme: string): Connect.Nex
         init.duplex = 'half';
       }
       const request = new Request(`${scheme}://${req.headers.host}${req.url}`, init);
-      const result = await handler(request, env);
+      const result = handler ? await handler(request, env) : await handleNeonAuthRequest(request, env);
       res.statusCode = result.status;
       result.headers.forEach((value, key) => {
         if (key !== 'set-cookie') res.setHeader(key, value);
@@ -48,11 +66,11 @@ export default defineConfig(({mode}) => {
       {
         name: 'daily-studio-api',
         configureServer(server) {
-          const env = loadEnv(mode, server.config.envDir, ['NEON_AUTH_', 'EDITOR_DATABASE_URL']);
+          const env = loadEnv(mode, server.config.envDir, ['NEON_AUTH_', 'EDITOR_DATABASE_URL', 'BLOB_READ_WRITE_TOKEN']);
           server.middlewares.use(apiMiddleware(env, server.config.server.https ? 'https' : 'http'));
         },
         configurePreviewServer(server) {
-          const env = loadEnv(mode, server.config.envDir, ['NEON_AUTH_', 'EDITOR_DATABASE_URL']);
+          const env = loadEnv(mode, server.config.envDir, ['NEON_AUTH_', 'EDITOR_DATABASE_URL', 'BLOB_READ_WRITE_TOKEN']);
           server.middlewares.use(apiMiddleware(env, server.config.preview.https ? 'https' : 'http'));
         },
       },
@@ -100,6 +118,14 @@ export default defineConfig(({mode}) => {
     resolve: {
       alias: {
         '@': import.meta.dirname,
+      },
+    },
+    build: {
+      rollupOptions: {
+        input: {
+          main: path.resolve(import.meta.dirname, 'index.html'),
+          upload: path.resolve(import.meta.dirname, 'upload.html'),
+        },
       },
     },
     server: {
