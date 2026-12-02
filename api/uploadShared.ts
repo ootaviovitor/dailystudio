@@ -5,8 +5,13 @@ export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class UploadError extends Error {
-  constructor(public code: string, public status: number) {
+  code: string;
+  status: number;
+
+  constructor(code: string, status: number) {
     super(code);
+    this.code = code;
+    this.status = status;
   }
 }
 
