@@ -53,6 +53,7 @@ export async function handleUploadStatusRequest(
       await cleanupUploads(store, deleteBlobs, current).catch(() => {});
       return jsonError('UPLOAD_SESSION_EXPIRED', 410);
     }
+    await cleanupUploads(store, deleteBlobs, current).catch(() => {});
     return Response.json({
       session: {
         id: session.id,

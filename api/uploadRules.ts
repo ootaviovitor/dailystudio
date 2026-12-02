@@ -53,6 +53,7 @@ export async function authorizeUpload(input: {
   allowedContentTypes: string[];
   maximumSizeInBytes: number;
   addRandomSuffix: boolean;
+  validUntil: number;
   tokenPayload: string;
 }> {
   const payload = parseJson(input.clientPayload);
@@ -86,6 +87,7 @@ export async function authorizeUpload(input: {
     allowedContentTypes: [...ALLOWED_UPLOAD_TYPES],
     maximumSizeInBytes: MAX_UPLOAD_BYTES,
     addRandomSuffix: true,
+    validUntil: session.expiresAt.getTime(),
     tokenPayload: JSON.stringify({ sessionId: session.id, mime: client.type } satisfies TokenPayload),
   };
 }

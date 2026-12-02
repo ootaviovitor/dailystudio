@@ -133,8 +133,23 @@ export async function downloadUploadedFile(userId: string, file: UploadedFile) {
   return await response.blob();
 }
 
+export function resolveUploadMime(file: File): string | null {
+  if (uploadFileType(file.type)) return file.type;
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  switch (extension) {
+    case 'jpg':
+    case 'jpeg': return 'image/jpeg';
+    case 'png': return 'image/png';
+    case 'webp': return 'image/webp';
+    case 'mp4': return 'video/mp4';
+    case 'webm': return 'video/webm';
+    case 'mov': return 'video/quicktime';
+    default: return null;
+  }
+}
+
 export function validateUploadFile(file: File): string | null {
-  if (!uploadFileType(file.type)) return 'Formato não aceito. Use JPG, PNG, WEBP, MP4, WEBM ou MOV.';
+  if (!resolveUploadMime(file)) return 'Formato não aceito. Use JPG, PNG, WEBP, MP4, WEBM ou MOV.';
   if (file.size <= 0) return 'O arquivo está vazio.';
   if (file.size > MAX_UPLOAD_BYTES) return 'O arquivo passa do limite de 100 MB.';
   return null;
@@ -146,19 +161,20 @@ export async function sendFileToSession(input: {
   file: File;
   onProgress?: (percentage: number) => void;
 }) {
-  const type = uploadFileType(input.file.type);
-  if (!type) throw new UploadClientError('UPLOAD_INVALID_TYPE', 415);
-  const pathname = `uploads/${input.sessionId}/${crypto.randomUUID()}.${uploadExtension(input.file.type)}`;
+  const mime = resolveUploadMime(input.file);
+  const type = mime ? uploadFileType(mime) : null;
+  if (!mime || !type) throw new UploadClientError('UPLOAD_INVALID_TYPE', 415);
+  const pathname = `uploads/${input.sessionId}/${crypto.randomUUID()}.${uploadExtension(mime)}`;
 
   const blob = await upload(pathname, input.file, {
     access: 'public',
     handleUploadUrl: '/api/upload',
     clientPayload: JSON.stringify({
       token: input.token,
-      type: input.file.type,
+      type: mime,
       size: input.file.size,
     }),
-    contentType: input.file.type,
+    contentType: mime,
     multipart: input.file.size > 8 * 1024 * 1024,
     onUploadProgress: ({ percentage }) => input.onProgress?.(percentage),
   });

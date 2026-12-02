@@ -48,7 +48,7 @@ function formatSize(bytes: number) {
 }
 
 export function PhoneUploadPage() {
-  const token = window.location.hash.replace(/^#/, '');
+  const [token, setToken] = useState(() => window.location.hash.replace(/^#/, ''));
   const [phase, setPhase] = useState<Phase>('loading');
   const [status, setStatus] = useState<UploadStatus | null>(null);
   const [remaining, setRemaining] = useState(0);
@@ -60,11 +60,21 @@ export function PhoneUploadPage() {
   const cameraInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    const update = () => setToken(window.location.hash.replace(/^#/, ''));
+    window.addEventListener('hashchange', update);
+    return () => window.removeEventListener('hashchange', update);
+  }, []);
+
+  useEffect(() => {
     let stopped = false;
+    setStatus(null);
+    setError(null);
+    setDone([]);
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
       setPhase('invalid');
       return;
     }
+    setPhase('loading');
     void readUploadStatus(token).then((data) => {
       if (stopped) return;
       setStatus(data);
@@ -115,7 +125,11 @@ export function PhoneUploadPage() {
       setProgress(100);
     } catch (cause) {
       setError(messageFor(cause));
-      if (cause instanceof UploadClientError && cause.status === 410) setPhase('expired');
+      if (cause instanceof UploadClientError && (cause.status === 410 || cause.code === 'UPLOAD_SESSION_EXPIRED')) {
+        setPhase('expired');
+      } else if (cause instanceof UploadClientError && (cause.status === 404 || cause.code === 'UPLOAD_SESSION_NOT_FOUND')) {
+        setPhase('invalid');
+      }
     } finally {
       setUploading(false);
       if (galleryInput.current) galleryInput.current.value = '';

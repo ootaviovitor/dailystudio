@@ -64,6 +64,7 @@ export function PhoneUploadModal({ open, userId, onClose, onFile }: PhoneUploadM
     let active: (UploadSession & { token: string; url: string }) | null = null;
     const seen = new Set<string>();
     const processing = new Set<string>();
+    const attempts = new Map<string, number>();
 
     setPhase('creating');
     setSession(null);
@@ -84,6 +85,8 @@ export function PhoneUploadModal({ open, userId, onClose, onFile }: PhoneUploadM
         const accepted = await onFileRef.current(incoming, file.type);
         if (stopped) return;
         if (!accepted) {
+          seen.add(file.id);
+          await consumeUploadedFile(userId, file.id).catch(() => {});
           setMessage('O arquivo chegou, mas não pôde ser aplicado nesta tela.');
           return;
         }
@@ -92,7 +95,14 @@ export function PhoneUploadModal({ open, userId, onClose, onFile }: PhoneUploadM
         setMessage(null);
         await consumeUploadedFile(userId, file.id).catch(() => {});
       } catch (error) {
-        if (!stopped) setMessage(messageFor(error));
+        if (stopped) return;
+        const count = (attempts.get(file.id) ?? 0) + 1;
+        attempts.set(file.id, count);
+        if (count >= 3) {
+          seen.add(file.id);
+          await consumeUploadedFile(userId, file.id).catch(() => {});
+        }
+        setMessage(messageFor(error));
       } finally {
         processing.delete(file.id);
       }
