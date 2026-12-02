@@ -1,6 +1,6 @@
 import { del, head } from '@vercel/blob';
-import { databasePool } from './database.ts';
-import { recordCompletedUpload } from './uploadRules.ts';
+import { databasePool } from './_lib/database.ts';
+import { recordCompletedUpload } from './_lib/uploadRules.ts';
 import {
   UploadError,
   hashToken,
@@ -12,8 +12,8 @@ import {
   sameOrigin,
   uploadHeaders,
   uploadPathPrefix,
-} from './uploadShared.ts';
-import { createUploadStore, type UploadStore } from './uploadStore.ts';
+} from './_lib/uploadShared.ts';
+import { createUploadStore, type UploadStore } from './_lib/uploadStore.ts';
 
 type Deps = {
   store: UploadStore;

@@ -1,9 +1,9 @@
 import { del, head } from '@vercel/blob';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import { databasePool } from './database.ts';
-import { authorizeUpload, recordCompletedUploadFromTokenPayload } from './uploadRules.ts';
-import { UploadError, jsonError, sameOrigin, uploadHeaders } from './uploadShared.ts';
-import { createUploadStore, type UploadStore } from './uploadStore.ts';
+import { databasePool } from './_lib/database.ts';
+import { authorizeUpload, recordCompletedUploadFromTokenPayload } from './_lib/uploadRules.ts';
+import { UploadError, jsonError, sameOrigin, uploadHeaders } from './_lib/uploadShared.ts';
+import { createUploadStore, type UploadStore } from './_lib/uploadStore.ts';
 
 type Deps = {
   store: UploadStore;

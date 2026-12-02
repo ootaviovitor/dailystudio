@@ -1,7 +1,7 @@
 import { del } from '@vercel/blob';
 import { handleNeonAuthRequest } from './neon-auth.ts';
-import { authenticateEditor } from './editorAuth.ts';
-import { databasePool } from './database.ts';
+import { authenticateEditor } from './_lib/editorAuth.ts';
+import { databasePool } from './_lib/database.ts';
 import { uploadExtension } from '../src/phone/protocol.ts';
 import {
   UploadError,
@@ -10,8 +10,8 @@ import {
   readJson,
   sameOrigin,
   uploadHeaders,
-} from './uploadShared.ts';
-import { createUploadStore, type UploadStore } from './uploadStore.ts';
+} from './_lib/uploadShared.ts';
+import { createUploadStore, type UploadStore } from './_lib/uploadStore.ts';
 
 type Deps = {
   store: UploadStore;

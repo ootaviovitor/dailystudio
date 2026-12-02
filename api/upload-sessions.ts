@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { del } from '@vercel/blob';
 import { handleNeonAuthRequest } from './neon-auth.ts';
-import { authenticateEditor } from './editorAuth.ts';
-import { databasePool } from './database.ts';
-import { cleanupUploads } from './uploadCleanup.ts';
+import { authenticateEditor } from './_lib/editorAuth.ts';
+import { databasePool } from './_lib/database.ts';
+import { cleanupUploads } from './_lib/uploadCleanup.ts';
 import {
   UPLOAD_SESSION_MS,
 } from '../src/phone/protocol.ts';
@@ -18,8 +18,8 @@ import {
   sameOrigin,
   uploadHeaders,
   uploadPageUrl,
-} from './uploadShared.ts';
-import { createUploadStore, type UploadStore } from './uploadStore.ts';
+} from './_lib/uploadShared.ts';
+import { createUploadStore, type UploadStore } from './_lib/uploadStore.ts';
 
 type Deps = {
   store: UploadStore;

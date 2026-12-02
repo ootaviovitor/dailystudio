@@ -5,7 +5,7 @@ import {
   MAX_UPLOAD_FILES,
   MAX_UPLOAD_SESSION_BYTES,
   uploadFileType,
-} from '../src/phone/protocol.ts';
+} from '../../src/phone/protocol.ts';
 import {
   UploadError,
   hashToken,

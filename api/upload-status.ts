@@ -1,6 +1,6 @@
 import { del } from '@vercel/blob';
-import { databasePool } from './database.ts';
-import { cleanupUploads } from './uploadCleanup.ts';
+import { databasePool } from './_lib/database.ts';
+import { cleanupUploads } from './_lib/uploadCleanup.ts';
 import {
   MAX_UPLOAD_BYTES,
   MAX_UPLOAD_FILES,
@@ -16,8 +16,8 @@ import {
   readJson,
   sameOrigin,
   uploadHeaders,
-} from './uploadShared.ts';
-import { createUploadStore, type UploadStore } from './uploadStore.ts';
+} from './_lib/uploadShared.ts';
+import { createUploadStore, type UploadStore } from './_lib/uploadStore.ts';
 
 type Deps = {
   store: UploadStore;

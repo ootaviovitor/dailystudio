@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 import { handleNeonAuthRequest } from './neon-auth.ts';
-import { databasePool } from './database.ts';
-import { authenticateEditor } from './editorAuth.ts';
+import { databasePool } from './_lib/database.ts';
+import { authenticateEditor } from './_lib/editorAuth.ts';
 import { snapshotSchema, syncRequestSchema, type SyncRequest } from '../src/store/workspaceModel.ts';
 
 const headers = { 'Cache-Control': 'no-store' };

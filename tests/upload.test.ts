@@ -3,14 +3,14 @@ import test from 'node:test';
 import { handleUploadSessionsRequest } from '../api/upload-sessions.ts';
 import { handleUploadStatusRequest } from '../api/upload-status.ts';
 import { handleUploadFileRequest } from '../api/upload-file.ts';
-import { authorizeUpload, recordCompletedUpload } from '../api/uploadRules.ts';
-import { createSessionToken, hashToken, UploadError } from '../api/uploadShared.ts';
+import { authorizeUpload, recordCompletedUpload } from '../api/_lib/uploadRules.ts';
+import { createSessionToken, hashToken, UploadError } from '../api/_lib/uploadShared.ts';
 import type {
   UploadFileRecord,
   UploadSessionRecord,
   UploadStore,
   UploadUsage,
-} from '../api/uploadStore.ts';
+} from '../api/_lib/uploadStore.ts';
 import type { UploadFileType } from '../src/phone/protocol.ts';
 
 const ORIGIN = 'https://editor.test';

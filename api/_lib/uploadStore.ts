@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import type { UploadFileType } from '../src/phone/protocol.ts';
+import type { UploadFileType } from '../../src/phone/protocol.ts';
 
 export interface UploadSessionRecord {
   id: string;

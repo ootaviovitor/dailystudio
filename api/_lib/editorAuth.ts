@@ -1,4 +1,4 @@
-import { handleNeonAuthRequest } from './neon-auth.ts';
+import { handleNeonAuthRequest } from '../neon-auth.ts';
 
 const headers = { 'Cache-Control': 'no-store' };
 
