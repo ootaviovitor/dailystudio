@@ -197,7 +197,7 @@ export function PhoneUploadModal({ open, userId, onClose, onFile }: PhoneUploadM
         role="dialog"
         aria-modal="true"
         aria-labelledby="phone-upload-title"
-        className="w-full max-w-md overflow-hidden rounded-xl border border-[#27272A] bg-[#141417] text-[#F4F4F5] shadow-2xl"
+        className="w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl border border-[#27272A] bg-[#141417] text-[#F4F4F5] shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#1F1F23] px-5 py-4">
           <div className="flex items-center gap-2.5">
