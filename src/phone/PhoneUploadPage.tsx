@@ -7,9 +7,9 @@ import {
   Image as ImageIcon,
   Loader2,
   Lock,
-  Smartphone,
   Upload,
 } from 'lucide-react';
+import { AppLogo } from '../components/AppLogo';
 import {
   readUploadStatus,
   sendFileToSession,
@@ -141,7 +141,7 @@ export function PhoneUploadPage() {
     <div className="phone-shell">
       <header className="phone-header">
         <div className="phone-brand">
-          <span className="phone-brand-mark"><Smartphone size={16} /></span>
+          <span className="phone-brand-mark"><AppLogo className="phone-brand-logo" /></span>
           <div>
             <p className="phone-brand-name">Daily Studio</p>
             <p className="phone-brand-sub">Envio pelo celular</p>

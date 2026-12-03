@@ -83,9 +83,13 @@ button:focus-visible {
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  border: 1px solid var(--stroke);
-  background: linear-gradient(180deg, #1c1c20, var(--control));
-  color: var(--text-secondary);
+  background: #f4f4f5;
+  color: #191919;
+}
+
+.phone-brand-logo {
+  height: 20px;
+  width: auto;
 }
 
 .phone-brand-name {
