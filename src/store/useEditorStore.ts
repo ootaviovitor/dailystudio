@@ -289,8 +289,15 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
   );
 
   const addTextLayer = useCallback(
-    (preset: TextStylePreset = 'clean') => {
-      const newLayer = createTextLayer(preset, doc.layers.length % 4);
+    (preset: TextStylePreset = 'clean', position?: { x: number; y: number }) => {
+      const base = createTextLayer(preset, doc.layers.length % 4);
+      const newLayer = position
+        ? {
+            ...base,
+            x: Math.round(Math.max(120, Math.min(CANVAS_WIDTH - 120, position.x))),
+            y: Math.round(Math.max(160, Math.min(CANVAS_HEIGHT - 160, position.y))),
+          }
+        : base;
       updateDocument((d) => ({
         ...d,
         layers: [...d.layers, newLayer],
@@ -302,8 +309,15 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
   );
 
   const addWidgetLayer = useCallback(
-    (widgetType: WidgetType) => {
-      const newLayer = createWidgetLayer(widgetType);
+    (widgetType: WidgetType, position?: { x: number; y: number }) => {
+      const base = createWidgetLayer(widgetType);
+      const newLayer = position
+        ? {
+            ...base,
+            x: Math.round(Math.max(140, Math.min(CANVAS_WIDTH - 140, position.x))),
+            y: Math.round(Math.max(180, Math.min(CANVAS_HEIGHT - 180, position.y))),
+          }
+        : base;
       updateDocument((d) => ({
         ...d,
         layers: [...d.layers, newLayer],
@@ -465,12 +479,12 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
     id: createId('fav'), layer: structuredClone(layer),
   });
 
-  const insertFavorite = (favorite: FavoriteLayer) => {
+  const insertFavorite = (favorite: FavoriteLayer, position?: { x: number; y: number }) => {
     const layer = {
       ...structuredClone(favorite.layer),
       id: createId(favorite.layer.type === 'text' ? 'txt' : 'wdg'),
-      x: CANVAS_WIDTH / 2,
-      y: CANVAS_HEIGHT / 2,
+      x: position ? Math.round(Math.max(120, Math.min(CANVAS_WIDTH - 120, position.x))) : CANVAS_WIDTH / 2,
+      y: position ? Math.round(Math.max(160, Math.min(CANVAS_HEIGHT - 160, position.y))) : CANVAS_HEIGHT / 2,
       visible: true,
       locked: false,
     };

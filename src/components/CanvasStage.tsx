@@ -24,6 +24,11 @@ import {
 import { getLayerBounds, measureLayerBounds, snapLayerPosition, snapResizeValue, type LayerBounds } from '../utils/layerAlignment';
 import { TextLayerContent } from './TextLayerContent';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
+import {
+  hasStudioDragItem,
+  readStudioDragItem,
+  type StudioDragItem,
+} from '../utils/studioDrag';
 
 interface CanvasStageProps {
   doc: ScreenContent;
@@ -33,6 +38,8 @@ interface CanvasStageProps {
   zoomMode: ZoomMode;
   showSafeArea: boolean;
   isExporting: boolean;
+  isPreviewingBackground?: boolean;
+  draggingItem?: StudioDragItem | null;
   artboardRef: React.RefObject<HTMLDivElement | null>;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   onEffectiveScaleChange: (scale: number) => void;
@@ -41,6 +48,8 @@ interface CanvasStageProps {
   onStartEditing: (id: string | null) => void;
   onUpdateLayer: (id: string, patch: Partial<Layer>, recordHistory?: boolean) => void;
   onRecordSnapshot: (snapshot: ScreenContent) => void;
+  onDropStudioItem?: (item: StudioDragItem, position: { x: number; y: number }) => void;
+  onDropMediaFile?: (file: File) => void;
 }
 
 interface InteractionStart {
@@ -156,6 +165,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   zoomMode,
   showSafeArea,
   isExporting,
+  isPreviewingBackground = false,
+  draggingItem = null,
   artboardRef,
   videoRef,
   onEffectiveScaleChange,
@@ -164,12 +175,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onStartEditing,
   onUpdateLayer,
   onRecordSnapshot,
+  onDropStudioItem,
+  onDropMediaFile,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [fitScale, setFitScale] = useState(0.38);
   const [snapGuideX, setSnapGuideX] = useState<number | null>(null);
   const [snapGuideY, setSnapGuideY] = useState<number | null>(null);
   const [rotatingAngle, setRotatingAngle] = useState<number | null>(null);
+  const [dropPoint, setDropPoint] = useState<{ x: number; y: number; isFile: boolean } | null>(null);
   const interactionRef = useRef<ActiveInteraction | null>(null);
   const selectedLayerRef = useRef<HTMLDivElement>(null);
   const textEditRecorded = useRef(false);
@@ -473,6 +487,46 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       ? { background: doc.background.gradient }
       : { backgroundColor: doc.background.color };
 
+  const getArtboardDropPoint = (clientX: number, clientY: number) => {
+    const rect = artboardRef.current?.getBoundingClientRect();
+    if (!rect || !rect.width || !rect.height) {
+      return { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 };
+    }
+    const x = clamp(((clientX - rect.left) / rect.width) * CANVAS_WIDTH, 120, CANVAS_WIDTH - 120);
+    const y = clamp(((clientY - rect.top) / rect.height) * CANVAS_HEIGHT, 160, CANVAS_HEIGHT - 160);
+    return { x: Math.round(x), y: Math.round(y) };
+  };
+
+  const handleStageDragOver = (event: React.DragEvent<HTMLElement>) => {
+    const isItem = Boolean(draggingItem) || hasStudioDragItem(event.dataTransfer);
+    const isFile = event.dataTransfer.types.includes('Files');
+    if (!isItem && !isFile) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    const point = getArtboardDropPoint(event.clientX, event.clientY);
+    setDropPoint({ ...point, isFile: !isItem && isFile });
+  };
+
+  const handleStageDragLeave = (event: React.DragEvent<HTMLElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+      setDropPoint(null);
+    }
+  };
+
+  const handleStageDrop = (event: React.DragEvent<HTMLElement>) => {
+    const item = readStudioDragItem(event.dataTransfer) ?? draggingItem;
+    const file = event.dataTransfer.files?.[0];
+    if (!item && !file) return;
+    event.preventDefault();
+    const point = getArtboardDropPoint(event.clientX, event.clientY);
+    setDropPoint(null);
+    if (item && onDropStudioItem) {
+      onDropStudioItem(item, point);
+    } else if (file && onDropMediaFile) {
+      onDropMediaFile(file);
+    }
+  };
+
   return (
     <main
       ref={viewportRef}
@@ -480,11 +534,31 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         onSelectLayer(null);
         onStartEditing(null);
       }}
+      onDragOver={handleStageDragOver}
+      onDragLeave={handleStageDragLeave}
+      onDrop={handleStageDrop}
       className="relative min-w-0 flex-1 h-full studio-stage-grid overflow-auto flex flex-col items-center-safe justify-center-safe p-6 select-none"
     >
+      {/* Floating Live Preview Pill (Non-exportable) */}
+      {!isExporting && isPreviewingBackground && (
+        <div
+          data-export-ignore="true"
+          className="studio-panel-enter pointer-events-none absolute top-4 left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 rounded-full border border-white/15 bg-[#111113]/90 px-3 py-1 text-[11px] font-medium text-[#F4F4F5] shadow-xl backdrop-blur-md"
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-[#F4F4F5]" aria-hidden="true" />
+          <span>Prévia ao vivo · Clique para aplicar</span>
+        </div>
+      )}
+
       {/* Scaled Artboard Wrapper */}
       <div
-        className="relative shrink-0 shadow-[0_30px_90px_rgba(0,0,0,0.75)] ring-1 ring-white/10"
+        className={`studio-stage-enter relative shrink-0 shadow-[0_30px_90px_rgba(0,0,0,0.75)] transition-shadow duration-200 ${
+          dropPoint
+            ? 'ring-2 ring-[#F4F4F5]'
+            : draggingItem
+              ? 'ring-2 ring-white/35 studio-drop-ring'
+              : 'ring-1 ring-white/10'
+        }`}
         style={{
           width: `${CANVAS_WIDTH * scale}px`,
           height: `${CANVAS_HEIGHT * scale}px`,
@@ -621,7 +695,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 {isSelected && (
                   <div
                     data-export-ignore="true"
-                    className="pointer-events-none absolute inset-0"
+                    className="studio-select-enter pointer-events-none absolute inset-0"
                     style={{
                       outline: `${1.4 * handleInvScale}px solid #FFFFFF`,
                       boxShadow: `0 0 0 ${Math.max(1.5, 1.2 * handleInvScale)}px rgba(0,0,0,0.6)`,
@@ -674,7 +748,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             tabIndex={-1}
                             aria-label={`Redimensionar pelo ${handle.label}`}
                             onPointerDown={(e) => startResize(e, layer, handle)}
-                            className="pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center"
+                            className="group pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center"
                             style={{
                               left: `${(handle.x + 1) * 50}%`,
                               top: `${(handle.y + 1) * 50}%`,
@@ -684,7 +758,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             }}
                           >
                             <span
-                              className="max-h-full max-w-full rounded-full border-[#09090B] bg-white shadow-md"
+                              className="max-h-full max-w-full rounded-full border-[#09090B] bg-white shadow-md transition-transform duration-150 studio-ease group-hover:scale-125"
                               style={{
                                 width: (handle.x && handle.y ? 11 : 9) * handleInvScale,
                                 height: (handle.x && handle.y ? 11 : 9) * handleInvScale,
@@ -726,14 +800,75 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             />
           )}
 
-          {/* Safe Area Overlay (Non-exportable) */}
-          {!isExporting && showSafeArea && (
+          {/* Optical Drop Reticle when dragging from Light Table or OS */}
+          {!isExporting && dropPoint && (
             <div
               data-export-ignore="true"
-              className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between"
+              className="pointer-events-none absolute inset-0 z-40"
+            >
+              {dropPoint.isFile ? (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/45 backdrop-blur-[2px]">
+                  <div
+                    className="rounded-2xl border border-white/30 bg-[#111113]/95 text-[#F4F4F5] font-medium shadow-2xl"
+                    style={{
+                      padding: `${12 * handleInvScale}px ${18 * handleInvScale}px`,
+                      fontSize: `${13 * handleInvScale}px`,
+                    }}
+                  >
+                    Solte para aplicar como fundo
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div
+                    className="absolute inset-y-0 -translate-x-1/2 bg-white/30"
+                    style={{ left: dropPoint.x, width: `${Math.max(1.5, 1.2 * handleInvScale)}px` }}
+                  />
+                  <div
+                    className="absolute inset-x-0 -translate-y-1/2 bg-white/30"
+                    style={{ top: dropPoint.y, height: `${Math.max(1.5, 1.2 * handleInvScale)}px` }}
+                  />
+                  <div
+                    className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-white bg-[#09090B]/90 shadow-lg"
+                    style={{
+                      left: dropPoint.x,
+                      top: dropPoint.y,
+                      width: `${16 * handleInvScale}px`,
+                      height: `${16 * handleInvScale}px`,
+                      borderWidth: `${2 * handleInvScale}px`,
+                    }}
+                  />
+                  <div
+                    className="absolute -translate-x-1/2 rounded-full border border-white/25 bg-[#09090B]/95 font-ui-mono text-[#F4F4F5] whitespace-nowrap shadow-xl"
+                    style={{
+                      left: dropPoint.x,
+                      top: dropPoint.y + 26 * handleInvScale,
+                      padding: `${4 * handleInvScale}px ${10 * handleInvScale}px`,
+                      fontSize: `${11 * handleInvScale}px`,
+                    }}
+                  >
+                    Soltar {draggingItem?.label ? `· ${draggingItem.label}` : ''}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Safe Area Viewfinder Overlay (Non-exportable, smoothly glides on toggle) */}
+          {!isExporting && (
+            <div
+              data-export-ignore="true"
+              aria-hidden={!showSafeArea}
+              className={`pointer-events-none absolute inset-0 z-30 flex flex-col justify-between transition-opacity duration-200 ${
+                showSafeArea ? 'opacity-100' : 'opacity-0'
+              }`}
             >
               {/* Top Instagram/WhatsApp Header Safe Zone */}
-              <div className="h-[250px] bg-black/35 border-b-2 border-dashed border-white/45 px-10 pt-10">
+              <div
+                className={`h-[250px] bg-black/35 border-b-2 border-dashed border-white/45 px-10 pt-10 transition-transform duration-300 studio-ease motion-reduce:transition-none ${
+                  showSafeArea ? 'translate-y-0' : '-translate-y-10'
+                }`}
+              >
                 {/* Story progress bars */}
                 <div className="flex gap-2">
                   <div className="h-[6px] flex-1 rounded-full bg-white/75" />
@@ -758,7 +893,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               </div>
 
               {/* Bottom Message Reply Safe Zone */}
-              <div className="h-[270px] bg-black/35 border-t-2 border-dashed border-white/45 px-10 pb-12 pt-8 flex flex-col justify-between">
+              <div
+                className={`h-[270px] bg-black/35 border-t-2 border-dashed border-white/45 px-10 pb-12 pt-8 flex flex-col justify-between transition-transform duration-300 studio-ease motion-reduce:transition-none ${
+                  showSafeArea ? 'translate-y-0' : 'translate-y-10'
+                }`}
+              >
                 <div className="text-center text-[22px] text-white/55 tracking-wide">
                   Zona inferior · Campo de resposta (evite textos aqui)
                 </div>
@@ -779,7 +918,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       {hasVideo && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="mt-4 flex items-center gap-3 rounded-xl bg-[#141417]/95 border border-[#27272A] px-3.5 py-2 shadow-2xl backdrop-blur-md w-[360px] max-w-full"
+          className="studio-panel-enter mt-4 flex items-center gap-3 rounded-xl bg-[#141417]/95 border border-[#27272A] px-3.5 py-2 shadow-2xl backdrop-blur-md w-[360px] max-w-full"
         >
           <button
             type="button"

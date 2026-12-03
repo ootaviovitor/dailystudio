@@ -16,6 +16,8 @@ import { AppLogo } from './AppLogo';
 interface TopbarProps {
   projectName: string;
   onChangeProjectName: (name: string) => void;
+  syncLabel: string;
+  syncTone: 'ok' | 'saving' | 'offline' | 'warning' | 'error';
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -45,6 +47,8 @@ const ZOOM_OPTIONS: { label: string; value: ZoomMode }[] = [
 export const Topbar: React.FC<TopbarProps> = ({
   projectName,
   onChangeProjectName,
+  syncLabel,
+  syncTone,
   canUndo,
   canRedo,
   onUndo,
@@ -101,23 +105,32 @@ export const Topbar: React.FC<TopbarProps> = ({
 
   const currentZoomLabel =
     zoomMode === 'fit'
-      ? `Ajustar (${Math.round(effectiveScale * 100)}%)`
+      ? `${Math.round(effectiveScale * 100)}%`
       : `${Math.round(zoomMode * 100)}%`;
 
+  const syncDotClass =
+    syncTone === 'error'
+      ? 'bg-[#FCA5A5]'
+      : syncTone === 'warning' || syncTone === 'offline'
+        ? 'bg-amber-300'
+        : syncTone === 'saving'
+          ? 'bg-[#D4D4D8] animate-pulse'
+          : 'bg-emerald-400/80';
+
   return (
-    <header className="z-40 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-[#222226] bg-[#111113] px-3 py-2 select-none sm:min-h-[52px] sm:px-4">
-      {/* Left Zone: Brand + Editable Project Name */}
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="z-40 flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[#1F1F23] bg-[#111113] px-3 select-none sm:px-4">
+      {/* Left Zone: Brand + Project Name + Quiet Sync Indicator */}
+      <div className="flex items-center gap-2.5 min-w-0">
         <div className="flex items-center gap-2 shrink-0">
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[#F4F4F5] text-[#191919]">
             <AppLogo className="h-[18px] w-auto" />
           </div>
-          <span className="hidden text-sm font-semibold tracking-tight text-[#F4F4F5] whitespace-nowrap md:inline">
+          <span className="hidden text-sm font-semibold tracking-tight text-[#F4F4F5] whitespace-nowrap lg:inline">
             Daily Studio
           </span>
         </div>
 
-        <div className="h-4 w-px bg-[#27272A] shrink-0" />
+        <span className="hidden text-[#3F3F46] lg:inline" aria-hidden="true">/</span>
 
         <input
           type="text"
@@ -130,19 +143,29 @@ export const Topbar: React.FC<TopbarProps> = ({
             }
           }}
           aria-label="Nome do projeto"
-          className="w-28 truncate rounded-md bg-transparent px-2 py-1 text-xs font-medium text-[#E4E4E7] placeholder-[#71717A] border border-transparent hover:border-[#27272A] focus:border-[#52525B] focus:bg-[#18181B] focus:outline-none transition-colors sm:w-40 lg:w-[180px] xl:w-[220px]"
+          className="w-28 truncate rounded-md bg-transparent px-2 py-1 text-xs font-medium text-[#E4E4E7] placeholder-[#8E8E93] border border-transparent hover:bg-[#18181B] focus:border-[#3F3F46] focus:bg-[#18181B] focus:outline-none transition-colors sm:w-40 lg:w-[176px]"
         />
+
+        <span
+          role="status"
+          title={syncLabel}
+          className="hidden items-center gap-1.5 text-[11px] text-[#8E8E93] xl:inline-flex shrink-0"
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${syncDotClass}`} aria-hidden="true" />
+          <span>{syncLabel}</span>
+        </span>
       </div>
 
-      {/* Center Zone: History, Zoom & Safe Area */}
-      <div className="flex items-center gap-2 shrink-0">
-        <div className="flex items-center gap-0.5 bg-[#18181B] border border-[#222226] rounded-lg p-0.5">
+      {/* Center Zone: Lightweight Canvas Controls */}
+      <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={onUndo}
             disabled={!canUndo}
+            aria-label="Desfazer"
             title="Desfazer (Ctrl+Z)"
-            className="flex h-7 w-8 items-center justify-center rounded-md text-[#E4E4E7] hover:bg-[#27272A] disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-not-allowed"
+            className="studio-press flex h-8 w-8 items-center justify-center rounded-lg text-[#D4D4D8] hover:bg-[#1E1E22] hover:text-[#FFFFFF] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
           >
             <Undo2 size={14} />
           </button>
@@ -150,28 +173,31 @@ export const Topbar: React.FC<TopbarProps> = ({
             type="button"
             onClick={onRedo}
             disabled={!canRedo}
+            aria-label="Refazer"
             title="Refazer (Ctrl+Y)"
-            className="flex h-7 w-8 items-center justify-center rounded-md text-[#E4E4E7] hover:bg-[#27272A] disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-not-allowed"
+            className="studio-press flex h-8 w-8 items-center justify-center rounded-lg text-[#D4D4D8] hover:bg-[#1E1E22] hover:text-[#FFFFFF] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
           >
             <Redo2 size={14} />
           </button>
         </div>
 
-        <div className="h-4 w-px bg-[#27272A] mx-1" />
+        <div className="mx-1.5 h-4 w-px bg-[#222226]" aria-hidden="true" />
 
         {/* Zoom selector */}
         <div className="relative" ref={zoomMenuRef}>
           <button
             type="button"
             onClick={() => setZoomMenuOpen((o) => !o)}
-            className="flex h-8 items-center gap-2 rounded-lg bg-[#18181B] border border-[#222226] px-3 text-xs font-medium text-[#E4E4E7] hover:bg-[#222226] transition-colors whitespace-nowrap cursor-pointer"
+            aria-expanded={zoomMenuOpen}
+            title={zoomMode === 'fit' ? 'Zoom ajustado à tela' : 'Nível de zoom'}
+            className="studio-press flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[#D4D4D8] hover:bg-[#1E1E22] hover:text-[#FFFFFF] whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
           >
             <span className="font-ui-mono">{currentZoomLabel}</span>
-            <ChevronDown size={13} className="text-[#8E8E93]" />
+            <ChevronDown size={13} className={`text-[#8E8E93] transition-transform duration-200 studio-ease ${zoomMenuOpen ? 'rotate-180' : ''}`} />
           </button>
 
           {zoomMenuOpen && (
-            <div className="absolute left-0 top-full mt-1.5 w-44 rounded-lg bg-[#18181B] border border-[#27272A] p-1 shadow-2xl z-40">
+            <div className="studio-popover-left absolute left-0 top-full mt-1.5 w-44 rounded-lg bg-[#18181B] border border-[#27272A] p-1 shadow-2xl z-40">
               {ZOOM_OPTIONS.map((opt) => {
                 const isActive = zoomMode === opt.value;
                 return (
@@ -197,26 +223,25 @@ export const Topbar: React.FC<TopbarProps> = ({
           )}
         </div>
 
-        <div className="h-4 w-px bg-[#27272A] mx-1" />
-
         {/* Safe Area Toggle */}
         <button
           type="button"
           onClick={onToggleSafeArea}
+          aria-pressed={showSafeArea}
           title="Exibir margens seguras do Instagram e WhatsApp"
-          className={`flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+          className={`studio-press flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7] ${
             showSafeArea
-              ? 'bg-[#F4F4F5] text-[#09090B] border-[#F4F4F5]'
-              : 'bg-[#18181B] text-[#D4D4D8] border-[#222226] hover:bg-[#222226] hover:text-[#FFFFFF]'
+              ? 'bg-[#F4F4F5] text-[#09090B]'
+              : 'text-[#A1A1AA] hover:bg-[#1E1E22] hover:text-[#F4F4F5]'
           }`}
         >
           <Smartphone size={13} />
-          <span>Safe Area</span>
+          <span className="hidden sm:inline">Safe Area</span>
         </button>
       </div>
 
-      {/* Right Zone: Primary Export CTA */}
-      <div className="relative ml-auto flex shrink-0 items-center gap-2">
+      {/* Right Zone: Account Avatar + Solitary Primary Export CTA */}
+      <div className="relative flex shrink-0 items-center gap-2.5">
         <div ref={accountRef} onKeyDown={(event) => {
           if (event.key === 'Escape' && accountOpen) {
             event.stopPropagation();
@@ -224,24 +249,45 @@ export const Topbar: React.FC<TopbarProps> = ({
             accountButton.current?.focus();
           }
         }}>
-          <button type="button" ref={accountButton} aria-expanded={accountOpen}
-            aria-label="Conta" title={profile.email ?? 'Conta'}
+          <button
+            type="button"
+            ref={accountButton}
+            aria-expanded={accountOpen}
+            aria-label="Conta"
+            title={profile.email ?? 'Conta'}
             onClick={() => setAccountOpen((open) => !open)}
-            className="flex h-8 items-center gap-2 rounded-lg border border-zinc-800 bg-[#18181B] px-1.5 text-xs text-zinc-200 hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-zinc-200">
-            <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-full bg-zinc-700 text-[11px] font-semibold text-zinc-100" aria-hidden="true">
-              {profile.image && failedImage !== profile.image ? (
-                <img src={profile.image} alt="" referrerPolicy="no-referrer" className="size-full object-cover"
-                  onError={() => setFailedImage(profile.image ?? undefined)} />
-              ) : profile.email ? profile.email.trim().charAt(0).toLocaleUpperCase('pt-BR') : <UserRound size={13} />}
-            </span>
-            {profile.email && <span className="hidden max-w-36 truncate lg:inline">{profile.email}</span>}
+            className="studio-press grid size-8 place-items-center overflow-hidden rounded-full bg-[#222226] text-xs font-semibold text-[#E4E4E7] ring-1 ring-inset ring-[#2E2E34] hover:bg-[#27272A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4E4E7] cursor-pointer"
+          >
+            {profile.image && failedImage !== profile.image ? (
+              <img
+                src={profile.image}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="size-full object-cover"
+                onError={() => setFailedImage(profile.image ?? undefined)}
+              />
+            ) : profile.email ? (
+              profile.email.trim().charAt(0).toLocaleUpperCase('pt-BR')
+            ) : (
+              <UserRound size={14} />
+            )}
           </button>
           {accountOpen && (
-            <div className="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-lg border border-zinc-700 bg-[#18181B] p-1.5 shadow-xl">
-              <p className="break-all px-2.5 py-2 text-xs font-medium text-zinc-100">{profile.email || 'Conta'}</p>
-              <div className="my-1 h-px bg-zinc-800" />
-              <button type="button" disabled={signingOut} onClick={() => void onSignOut()}
-                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-zinc-200 disabled:opacity-50">
+            <div className="studio-popover absolute right-0 top-full z-40 mt-1.5 w-60 rounded-lg border border-[#27272A] bg-[#18181B] p-1.5 shadow-2xl">
+              <div className="px-2.5 py-2">
+                <p className="break-all text-xs font-medium text-[#F4F4F5]">{profile.email || 'Conta'}</p>
+                <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#8E8E93]">
+                  <span className={`h-1.5 w-1.5 rounded-full ${syncDotClass}`} aria-hidden="true" />
+                  <span>{syncLabel}</span>
+                </p>
+              </div>
+              <div className="my-1 h-px bg-[#27272A]" />
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => void onSignOut()}
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#E4E4E7] hover:bg-[#222226] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] disabled:opacity-50 cursor-pointer"
+              >
                 <LogOut size={14} aria-hidden="true" /> {signingOut ? 'Saindo…' : 'Sair'}
               </button>
             </div>
@@ -258,15 +304,15 @@ export const Topbar: React.FC<TopbarProps> = ({
             disabled={isExporting}
             aria-expanded={exportMenuOpen}
             onClick={() => setExportMenuOpen((o) => !o)}
-            className="flex h-8 items-center gap-2 rounded-lg bg-[#F4F4F5] px-4 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+            className="studio-press flex h-8 items-center gap-2 rounded-lg bg-[#F4F4F5] px-4 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4E4E7]"
           >
             <Download size={14} strokeWidth={2.2} />
             <span>Exportar</span>
-            <ChevronDown size={13} />
+            <ChevronDown size={13} className={`transition-transform duration-200 studio-ease ${exportMenuOpen ? 'rotate-180' : ''}`} />
           </button>
 
           {exportMenuOpen && (
-            <div className="absolute right-0 top-full mt-1.5 w-64 rounded-xl bg-[#18181B] border border-[#27272A] p-1.5 shadow-2xl z-40">
+            <div className="studio-popover absolute right-0 top-full mt-1.5 w-64 rounded-xl bg-[#18181B] border border-[#27272A] p-1.5 shadow-2xl z-40">
               <button
                 type="button"
                 onClick={() => {

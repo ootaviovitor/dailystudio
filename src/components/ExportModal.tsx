@@ -26,7 +26,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     <div
       ref={dialog}
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="studio-scrim fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
@@ -36,7 +36,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         else onCancel();
       }}
     >
-      <div className="w-full max-w-[420px] rounded-xl bg-[#141417] border border-[#27272A] shadow-2xl overflow-hidden">
+      <div className="studio-dialog w-full max-w-[420px] rounded-xl bg-[#141417] border border-[#27272A] shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#222226]">
           <div className="flex items-center gap-2.5">
             {state.mode === 'video' ? (
@@ -85,19 +85,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
               <div className="h-2 w-full rounded-full bg-[#222226] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#F4F4F5] transition-[width] duration-150 ease-out"
+                  className="h-full rounded-full bg-[#F4F4F5] transition-[width] duration-300 studio-ease"
                   style={{ width: `${state.progress}%` }}
                 />
               </div>
 
-              <div className="flex items-center justify-between text-[11px] text-[#71717A]">
+              <div className="flex items-center justify-between text-[11px] text-[#8E8E93]">
                 <span>Formato: {state.formatLabel}</span>
                 <span className="font-ui-mono">1080 × 1920 px</span>
               </div>
 
               {isDone && (
-                <div className="flex items-center gap-2 text-xs text-[#D4D4D8] pt-1">
-                  <CheckCircle2 size={15} className="text-[#E4E4E7]" />
+                <div className="studio-panel-enter flex items-center gap-2 text-xs text-[#D4D4D8] pt-1">
+                  <CheckCircle2 size={15} className="studio-pop text-[#E4E4E7]" />
                   <span>Arquivo salvo automaticamente no seu computador.</span>
                 </div>
               )}
@@ -110,7 +110,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 rounded-lg bg-[#F4F4F5] text-[#09090B] text-xs font-semibold hover:bg-white transition-colors"
+              className="studio-press px-4 py-1.5 rounded-lg bg-[#F4F4F5] text-[#09090B] text-xs font-semibold hover:bg-white cursor-pointer"
             >
               Concluir
             </button>
@@ -118,7 +118,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <button
               type="button"
               onClick={onCancel}
-              className="px-4 py-1.5 rounded-lg bg-[#222226] text-[#E4E4E7] text-xs font-medium hover:bg-[#2E2E34] transition-colors"
+              className="studio-press px-4 py-1.5 rounded-lg bg-[#222226] text-[#E4E4E7] text-xs font-medium hover:bg-[#2E2E34] cursor-pointer"
             >
               Cancelar exportação
             </button>

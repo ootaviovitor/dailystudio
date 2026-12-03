@@ -10,7 +10,8 @@ import { CanvasStage } from './components/CanvasStage';
 import { Inspector } from './components/Inspector';
 import { ExportModal } from './components/ExportModal';
 import { PhoneUploadModal } from './components/PhoneUploadModal';
-import type { AccountProfile, ExportProgressState, LayerWidth, StoryScreen } from './types';
+import type { AccountProfile, BackgroundConfig, ExportProgressState, LayerWidth, StoryScreen } from './types';
+import type { StudioDragItem } from './utils/studioDrag';
 import {
   exportFileBase,
   exportStageAsPng,
@@ -74,6 +75,8 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
   const [exportScreen, setExportScreen] = useState<StoryScreen>();
   const [duplicating, setDuplicating] = useState(false);
   const [phoneUploadOpen, setPhoneUploadOpen] = useState(false);
+  const [backgroundPreview, setBackgroundPreview] = useState<Partial<BackgroundConfig> | null>(null);
+  const [draggingItem, setDraggingItem] = useState<StudioDragItem | null>(null);
   const latestUpload = useRef(new Map<string, symbol>());
   const displayedScreen = exportScreen ?? store.doc;
 
@@ -108,8 +111,38 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
     : storedBackground;
   const loadingMedia = !!localMediaId && !activeAttachment;
   const missingMedia = !!localMediaId && !!activeAttachment && !activeAttachment.url;
-  const document = { ...displayedScreen, background };
+  const activeBackgroundPreview = !exportScreen ? backgroundPreview : null;
+  const previewedBackground = activeBackgroundPreview
+    ? { ...background, ...activeBackgroundPreview }
+    : background;
+  const document = { ...displayedScreen, background: previewedBackground };
   const activeMediaError = (mediaError?.screenId === store.doc.id ? mediaError.message : undefined) ?? activeAttachment?.error;
+
+  const handleDropStudioItem = useCallback(
+    (item: StudioDragItem, position: { x: number; y: number }) => {
+      setDraggingItem(null);
+      if (item.kind === 'text') {
+        store.addTextLayer(item.preset, position);
+      } else if (item.kind === 'widget') {
+        store.addWidgetLayer(item.widgetType, position);
+      } else if (item.kind === 'favorite') {
+        const favorite = store.favorites.find((f) => f.id === item.favoriteId);
+        if (favorite) store.insertFavorite(favorite, position);
+      }
+    },
+    [store]
+  );
+
+  const handleDropMediaFile = useCallback(
+    (file: File) => {
+      setDraggingItem(null);
+      const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(file.name);
+      const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name);
+      if (isVideo) void selectMedia(file, 'video');
+      else if (isImage) void selectMedia(file, 'image');
+    },
+    [selectMedia]
+  );
 
   async function selectMedia(file: File, type: 'image' | 'video', reattach = false): Promise<boolean> {
     const screenId = store.doc.id;
@@ -187,6 +220,9 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
     background.type === 'video' && Boolean(background.mediaUrl);
 
   useEffect(() => () => exportAbortRef.current?.abort(), []);
+  useEffect(() => {
+    setBackgroundPreview(null);
+  }, [store.doc.id]);
 
   // PC-First Keyboard Shortcuts (disabled while typing in inputs/textareas)
   useEffect(() => {
@@ -331,12 +367,30 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
     setExportState(INITIAL_EXPORT_STATE);
   }, []);
 
+  const syncState = workspace.storageError
+    ? { label: 'Falha ao salvar', tone: 'error' as const }
+    : workspace.localWrites
+      ? { label: 'Salvando…', tone: 'saving' as const }
+      : offline
+        ? { label: 'Offline', tone: 'offline' as const }
+        : workspace.syncError
+          ? { label: 'Sync pendente', tone: 'warning' as const }
+          : workspace.hasSynced && !workspace.data.draft && !workspace.data.pending.length
+            ? { label: 'Sincronizado', tone: 'ok' as const }
+            : { label: 'Salvo localmente', tone: 'ok' as const };
+
+  const hasStatusAlert = Boolean(
+    workspace.storageError || activeMediaError || loadingMedia || missingMedia || workspace.data.conflict
+  );
+
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#09090B] text-[#F4F4F5]">
       <div className="flex min-h-0 flex-1 flex-col" inert={exportState.active}>
         <Topbar
           projectName={store.project.projectName}
           onChangeProjectName={store.setProjectName}
+          syncLabel={syncState.label}
+          syncTone={syncState.tone}
           canUndo={store.canUndo}
           canRedo={store.canRedo}
           onUndo={store.undo}
@@ -356,54 +410,44 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
           signOutError={signOutError}
         />
 
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-800 bg-[#111113] px-4 py-1.5 text-xs text-zinc-300">
-          <span role="status">
-            {workspace.storageError ? 'Falha no salvamento neste navegador'
-            : workspace.localWrites ? 'Salvando neste navegador…'
-              : offline ? 'Sem conexão · Salvo neste navegador'
-                : workspace.syncError ? 'Salvo neste navegador · Sincronização pendente'
-                  : workspace.hasSynced && !workspace.data.draft && !workspace.data.pending.length ? 'Sincronizado'
-                    : 'Salvo neste navegador'}
-          </span>
-          {workspace.storageError && <button type="button" className="underline underline-offset-4" onClick={store.retryDocument}>Tentar salvar o rascunho novamente</button>}
-          {activeMediaError && <span role="alert" className="text-red-300">{activeMediaError}</span>}
-          {loadingMedia && <span role="status">Carregando mídia da tela…</span>}
-          {missingMedia && (
-            <>
-              <span>A mídia deste fundo não está disponível neste navegador.</span>
-              <input ref={reattachInput} type="file" className="hidden"
-                accept={storedBackground.type === 'video' ? 'video/mp4,video/webm,video/quicktime,.mov' : 'image/jpeg,image/png,image/webp'}
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  if (file) void selectMedia(file, storedBackground.type === 'video' ? 'video' : 'image', true);
-                  event.currentTarget.value = '';
-                }} />
-              <button type="button" className="underline underline-offset-4" onClick={() => reattachInput.current?.click()}>Selecionar mídia</button>
-            </>
-          )}
-          {workspace.data.conflict && (
-            <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-amber-200">
-              <span role="status">Há outra edição na sua conta. Seu rascunho está salvo neste navegador.</span>
-              <button type="button" disabled={!canSync || workspace.choosingVersion} className="underline underline-offset-4 disabled:opacity-50"
-                onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, false)}>Usar a versão da conta</button>
-              <button type="button" disabled={!canSync || workspace.choosingVersion} className="underline underline-offset-4 disabled:opacity-50"
-                onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, true)}>Usar minha edição</button>
-            </div>
-          )}
-        </div>
-
-        <ScreenBar
-          screens={store.project.screens}
-          active={store.doc}
-          onSwitch={store.switchScreen}
-          onAdd={store.addScreen}
-          onRename={store.renameScreen}
-          onDuplicate={(screen) => void duplicateScreen(screen)}
-          onMove={store.moveScreen}
-          onDelete={store.deleteScreen}
-          onReset={store.resetScreen}
-          duplicating={duplicating}
-        />
+        {hasStatusAlert && (
+          <div className="studio-panel-enter flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#1F1F23] bg-[#141417] px-4 py-2 text-xs text-[#E4E4E7]">
+            {workspace.storageError && (
+              <>
+                <span role="alert" className="text-[#FCA5A5]">Falha no salvamento neste navegador.</span>
+                <button type="button" className="font-medium underline underline-offset-4 hover:text-white cursor-pointer" onClick={store.retryDocument}>
+                  Tentar novamente
+                </button>
+              </>
+            )}
+            {activeMediaError && <span role="alert" className="text-[#FCA5A5]">{activeMediaError}</span>}
+            {loadingMedia && <span role="status" className="text-[#A1A1AA]">Carregando mídia da tela…</span>}
+            {missingMedia && (
+              <>
+                <span className="text-[#D4D4D8]">A mídia deste fundo não está disponível neste navegador.</span>
+                <input ref={reattachInput} type="file" className="hidden"
+                  accept={storedBackground.type === 'video' ? 'video/mp4,video/webm,video/quicktime,.mov' : 'image/jpeg,image/png,image/webp'}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    if (file) void selectMedia(file, storedBackground.type === 'video' ? 'video' : 'image', true);
+                    event.currentTarget.value = '';
+                  }} />
+                <button type="button" className="font-medium text-[#F4F4F5] underline underline-offset-4 hover:text-white cursor-pointer" onClick={() => reattachInput.current?.click()}>
+                  Selecionar mídia
+                </button>
+              </>
+            )}
+            {workspace.data.conflict && (
+              <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-amber-200">
+                <span role="status">Há outra edição na sua conta. Seu rascunho está salvo neste navegador.</span>
+                <button type="button" disabled={!canSync || workspace.choosingVersion} className="font-medium underline underline-offset-4 disabled:opacity-50 cursor-pointer"
+                  onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, false)}>Usar a versão da conta</button>
+                <button type="button" disabled={!canSync || workspace.choosingVersion} className="font-medium underline underline-offset-4 disabled:opacity-50 cursor-pointer"
+                  onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, true)}>Usar minha edição</button>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex-1 min-h-0 flex overflow-hidden">
           <Sidebar
@@ -411,6 +455,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
             onChangeTab={store.setActiveTab}
             background={background}
             onUpdateBackground={store.updateBackground}
+            onPreviewBackground={setBackgroundPreview}
             onSelectMedia={selectMedia}
             onOpenPhoneUpload={() => setPhoneUploadOpen(true)}
             onAddText={store.addTextLayer}
@@ -422,26 +467,46 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
             favorites={store.favorites}
             onInsertFavorite={store.insertFavorite}
             onRemoveFavorite={store.removeFavorite}
+            onDragItemChange={setDraggingItem}
           />
 
-          <CanvasStage
-            key={displayedScreen.id}
-            doc={document}
-            selectedLayerId={store.selectedLayerId}
-            selectedLayerIds={store.selectedLayerIds}
-            editingLayerId={store.editingLayerId}
-            zoomMode={store.zoomMode}
-            showSafeArea={store.showSafeArea}
-            isExporting={exportState.active}
-            artboardRef={artboardRef}
-            videoRef={videoRef}
-            onEffectiveScaleChange={setEffectiveScale}
-            onSelectedWidthChange={reportSelectedWidth}
-            onSelectLayer={store.setSelectedLayerId}
-            onStartEditing={store.setEditingLayerId}
-            onUpdateLayer={store.updateLayer}
-            onRecordSnapshot={store.recordSnapshot}
-          />
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <ScreenBar
+              screens={store.project.screens}
+              active={store.doc}
+              onSwitch={store.switchScreen}
+              onAdd={store.addScreen}
+              onRename={store.renameScreen}
+              onDuplicate={(screen) => void duplicateScreen(screen)}
+              onMove={store.moveScreen}
+              onDelete={store.deleteScreen}
+              onReset={store.resetScreen}
+              duplicating={duplicating}
+            />
+
+            <CanvasStage
+              key={displayedScreen.id}
+              doc={document}
+              selectedLayerId={store.selectedLayerId}
+              selectedLayerIds={store.selectedLayerIds}
+              editingLayerId={store.editingLayerId}
+              zoomMode={store.zoomMode}
+              showSafeArea={store.showSafeArea}
+              isExporting={exportState.active}
+              isPreviewingBackground={Boolean(activeBackgroundPreview)}
+              draggingItem={draggingItem}
+              artboardRef={artboardRef}
+              videoRef={videoRef}
+              onEffectiveScaleChange={setEffectiveScale}
+              onSelectedWidthChange={reportSelectedWidth}
+              onSelectLayer={store.setSelectedLayerId}
+              onStartEditing={store.setEditingLayerId}
+              onUpdateLayer={store.updateLayer}
+              onRecordSnapshot={store.recordSnapshot}
+              onDropStudioItem={handleDropStudioItem}
+              onDropMediaFile={handleDropMediaFile}
+            />
+          </div>
 
           <Inspector
             doc={document}

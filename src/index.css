@@ -4,6 +4,11 @@
   :root {
     color-scheme: dark;
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --ease-studio: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --dur-fast: 140ms;
+    --dur-base: 210ms;
+    --dur-overlay: 260ms;
   }
 
   * {
@@ -15,6 +20,7 @@
     padding: 0;
     background-color: #09090b;
     color: #f4f4f5;
+    caret-color: #f4f4f5;
     overflow: hidden;
   }
 }
@@ -37,6 +43,7 @@
 ::-webkit-scrollbar-thumb {
   background: #27272a;
   border-radius: 3px;
+  transition: background-color 150ms ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -53,6 +60,11 @@ input[type="range"].studio-slider {
   background: #27272a;
   outline: none;
   cursor: pointer;
+  transition: background-color var(--dur-fast) ease;
+}
+
+input[type="range"].studio-slider:hover {
+  background: #323238;
 }
 
 input[type="range"].studio-slider::-webkit-slider-thumb {
@@ -64,11 +76,17 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
   background: #f4f4f5;
   border: 2px solid #09090b;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
-  transition: transform 0.12s ease;
+  transition: transform var(--dur-fast) var(--ease-studio), box-shadow var(--dur-fast) ease;
 }
 
 input[type="range"].studio-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.15);
+  transform: scale(1.18);
+  box-shadow: 0 0 0 4px rgba(244, 244, 245, 0.14);
+}
+
+input[type="range"].studio-slider:active::-webkit-slider-thumb {
+  transform: scale(1.24);
+  box-shadow: 0 0 0 5px rgba(244, 244, 245, 0.2);
 }
 
 input[type="range"].studio-slider::-moz-range-thumb {
@@ -78,6 +96,11 @@ input[type="range"].studio-slider::-moz-range-thumb {
   background: #f4f4f5;
   border: 2px solid #09090b;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+  transition: transform var(--dur-fast) var(--ease-studio), box-shadow var(--dur-fast) ease;
+}
+
+input[type="range"].studio-slider::-moz-range-thumb:hover {
+  transform: scale(1.18);
 }
 
 /* Subtle architectural dot grid for stage background */
@@ -85,4 +108,241 @@ input[type="range"].studio-slider::-moz-range-thumb {
   background-color: #09090b;
   background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
   background-size: 24px 24px;
+}
+
+/* ---------- Studio Motion Primitives ---------- */
+
+@keyframes studio-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes studio-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes studio-scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes studio-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes studio-stage-settle {
+  from {
+    opacity: 0.72;
+    transform: scale(0.986);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes studio-select-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes studio-pop {
+  0% {
+    transform: scale(0.84);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.studio-panel-enter {
+  animation: studio-panel-in var(--dur-base) var(--ease-studio) both;
+}
+
+.studio-popover {
+  transform-origin: top right;
+  animation: studio-popover-in 170ms var(--ease-studio) both;
+}
+
+.studio-popover-left {
+  transform-origin: top left;
+  animation: studio-popover-in 170ms var(--ease-studio) both;
+}
+
+.studio-scrim {
+  animation: studio-scrim-in 200ms ease-out both;
+}
+
+.studio-dialog {
+  animation: studio-dialog-in var(--dur-overlay) var(--ease-studio) both;
+}
+
+.studio-stage-enter {
+  animation: studio-stage-settle 220ms var(--ease-studio) both;
+}
+
+.studio-select-enter {
+  animation: studio-select-in 140ms ease-out both;
+}
+
+.studio-pop {
+  animation: studio-pop 200ms var(--ease-studio) both;
+}
+
+/* Tactile micro-detent without displacing layout or outer hover hitbox */
+.studio-press {
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform 110ms var(--ease-studio),
+    opacity var(--dur-fast) ease;
+}
+
+.studio-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.studio-ease {
+  transition-timing-function: var(--ease-studio);
+}
+
+/* ---------- Mesa de Luz Tátil (Optical Sidebar Surface) ---------- */
+
+.studio-light-table {
+  background:
+    radial-gradient(120% 55% at 0% 0%, rgba(255, 255, 255, 0.045), transparent 58%),
+    linear-gradient(180deg, rgba(20, 20, 23, 0.96) 0%, rgba(15, 15, 18, 0.98) 100%);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.62),
+    0 2px 12px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.studio-specimen {
+  position: relative;
+  overflow: hidden;
+}
+
+.studio-specimen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    210px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(244, 244, 245, 0.095),
+    transparent 68%
+  );
+  transition: opacity 200ms ease;
+  z-index: 2;
+}
+
+.studio-specimen:hover::before {
+  opacity: 1;
+}
+
+.studio-specimen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1px;
+  opacity: 0;
+  background: radial-gradient(
+    180px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(244, 244, 245, 0.32),
+    transparent 65%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  transition: opacity 220ms ease;
+  z-index: 3;
+}
+
+.studio-specimen:hover::after {
+  opacity: 1;
+}
+
+@keyframes studio-drop-pulse {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.studio-drop-ring {
+  animation: studio-drop-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-specimen::before,
+  .studio-specimen::after {
+    display: none;
+  }
+
+  .studio-drop-ring {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 80ms;
+    --dur-base: 110ms;
+    --dur-overlay: 120ms;
+  }
+
+  .studio-panel-enter,
+  .studio-popover,
+  .studio-popover-left,
+  .studio-dialog,
+  .studio-stage-enter,
+  .studio-pop {
+    animation-name: studio-scrim-in;
+    animation-duration: 110ms;
+    animation-timing-function: ease-out;
+  }
+
+  .studio-press:active:not(:disabled) {
+    transform: none;
+  }
 }

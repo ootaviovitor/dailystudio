@@ -188,7 +188,7 @@ export function PhoneUploadModal({ open, userId, onClose, onFile }: PhoneUploadM
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="studio-scrim fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -197,7 +197,7 @@ export function PhoneUploadModal({ open, userId, onClose, onFile }: PhoneUploadM
         role="dialog"
         aria-modal="true"
         aria-labelledby="phone-upload-title"
-        className="w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl border border-[#27272A] bg-[#141417] text-[#F4F4F5] shadow-2xl"
+        className="studio-dialog w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl border border-[#27272A] bg-[#141417] text-[#F4F4F5] shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#1F1F23] px-5 py-4">
           <div className="flex items-center gap-2.5">
@@ -223,7 +223,7 @@ export function PhoneUploadModal({ open, userId, onClose, onFile }: PhoneUploadM
           </button>
         </div>
 
-        <div className="px-5 py-5">
+        <div key={phase} className="studio-panel-enter px-5 py-5">
           {phase === 'creating' && (
             <div className="flex flex-col items-center gap-3 py-10 text-[#A1A1AA]" role="status">
               <Loader2 size={22} className="animate-spin" />
