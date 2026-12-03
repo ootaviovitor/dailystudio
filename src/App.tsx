@@ -9,6 +9,7 @@ import { Sidebar } from './components/Sidebar';
 import { CanvasStage } from './components/CanvasStage';
 import { Inspector } from './components/Inspector';
 import { ExportModal } from './components/ExportModal';
+import { PhoneUploadModal } from './components/PhoneUploadModal';
 import type { AccountProfile, ExportProgressState, LayerWidth, StoryScreen } from './types';
 import {
   exportFileBase,
@@ -72,6 +73,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
   }>();
   const [exportScreen, setExportScreen] = useState<StoryScreen>();
   const [duplicating, setDuplicating] = useState(false);
+  const [phoneUploadOpen, setPhoneUploadOpen] = useState(false);
   const latestUpload = useRef(new Map<string, symbol>());
   const displayedScreen = exportScreen ?? store.doc;
 
@@ -109,14 +111,14 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
   const document = { ...displayedScreen, background };
   const activeMediaError = (mediaError?.screenId === store.doc.id ? mediaError.message : undefined) ?? activeAttachment?.error;
 
-  async function selectMedia(file: File, type: 'image' | 'video', reattach = false) {
+  async function selectMedia(file: File, type: 'image' | 'video', reattach = false): Promise<boolean> {
     const screenId = store.doc.id;
     const originalBackground = store.doc.background;
     setMediaError(undefined);
     const formats = type === 'image' ? /\.(jpe?g|png|webp)$/i : /\.(mp4|webm|mov)$/i;
     if (!file.size || (!file.type.startsWith(type + '/') && !formats.test(file.name))) {
       setMediaError({ screenId, message: 'Selecione um arquivo de ' + (type === 'image' ? 'imagem' : 'vídeo') + ' compatível.' });
-      return;
+      return false;
     }
     const reattachId = reattach && missingMedia && originalBackground.type === type ? originalBackground.localMediaId : undefined;
     const id = reattachId ?? crypto.randomUUID();
@@ -124,7 +126,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
     latestUpload.current.set(screenId, upload);
     try {
       await writeMedia(userId, id, { file, name: file.name });
-      if (latestUpload.current.get(screenId) !== upload) return;
+      if (latestUpload.current.get(screenId) !== upload) return false;
       if (reattachId) {
         setMediaVersions((versions) => ({ ...versions, [id]: (versions[id] ?? 0) + 1 }));
       } else {
@@ -133,10 +135,12 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
           scale: 1, offsetX: 0, offsetY: 0, overlayOpacity: 0.25,
         }, true, screenId, originalBackground);
       }
+      return true;
     } catch {
       if (latestUpload.current.get(screenId) === upload) {
         setMediaError({ screenId, message: 'Não foi possível guardar a mídia neste navegador.' });
       }
+      return false;
     } finally {
       if (latestUpload.current.get(screenId) === upload) latestUpload.current.delete(screenId);
     }
@@ -408,6 +412,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
             background={background}
             onUpdateBackground={store.updateBackground}
             onSelectMedia={selectMedia}
+            onOpenPhoneUpload={() => setPhoneUploadOpen(true)}
             onAddText={store.addTextLayer}
             onAddWidget={store.addWidgetLayer}
             onApplyTemplate={store.applyTemplate}
@@ -462,6 +467,13 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
         state={exportState}
         onCancel={handleCloseExportModal}
         onClose={handleCloseExportModal}
+      />
+
+      <PhoneUploadModal
+        open={phoneUploadOpen}
+        userId={userId}
+        onClose={() => setPhoneUploadOpen(false)}
+        onFile={selectMedia}
       />
     </div>
   );

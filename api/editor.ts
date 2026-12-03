@@ -1,21 +1,13 @@
-import pg from 'pg';
-import { attachDatabasePool } from '@vercel/functions';
+import type { Pool } from 'pg';
 import { handleNeonAuthRequest } from './neon-auth.ts';
+import { databasePool } from './_lib/database.ts';
+import { authenticateEditor } from './_lib/editorAuth.ts';
 import { snapshotSchema, syncRequestSchema, type SyncRequest } from '../src/store/workspaceModel.ts';
 
 const headers = { 'Cache-Control': 'no-store' };
 const maxBytes = 3 * 1024 * 1024;
-let pool: pg.Pool | undefined;
 
-function workspacePool(connectionString: string) {
-  if (!pool) {
-    pool = new pg.Pool({ connectionString, max: 4, connectionTimeoutMillis: 6000 });
-    if (process.env.VERCEL) attachDatabasePool(pool);
-  }
-  return pool;
-}
-
-export async function syncWorkspace(database: pg.Pool, account: string, changes?: SyncRequest) {
+export async function syncWorkspace(database: Pool, account: string, changes?: SyncRequest) {
   const client = await database.connect();
   try {
     await client.query('BEGIN');
@@ -73,10 +65,6 @@ export async function handleEditorRequest(
   if (request.method === 'POST' && request.headers.get('Origin') !== origin) {
     return Response.json({ code: 'INVALID_ORIGIN' }, { status: 403, headers });
   }
-  const cookie = request.headers.get('Cookie');
-  const expectedAccount = request.headers.get('X-Editor-Account');
-  if (!cookie || !expectedAccount) return Response.json({ code: 'UNAUTHORIZED' }, { status: 401, headers });
-
   let changes: SyncRequest | undefined;
   if (request.method === 'POST') {
     try {
@@ -91,21 +79,14 @@ export async function handleEditorRequest(
     }
   }
 
+  const auth = await authenticateEditor(request, env, verifySession);
+  if (auth instanceof Response) return auth;
+
   try {
-    const response = await verifySession(new Request(new URL('/api/auth/get-session', origin), {
-      headers: { Cookie: cookie, Origin: origin },
-    }), env);
-    if (!response.ok && response.status !== 401) {
-      return Response.json({ code: 'AUTH_UNAVAILABLE' }, { status: 503, headers });
-    }
-    const session = response.ok ? await response.json() : null;
-    if (!session?.session || session.user?.emailVerified !== true || session.user.id !== expectedAccount) {
-      return Response.json({ code: 'UNAUTHORIZED' }, { status: 401, headers });
-    }
     if (!env.EDITOR_DATABASE_URL) {
       return Response.json({ code: 'SYNC_UNAVAILABLE' }, { status: 503, headers });
     }
-    const snapshot = await syncWorkspace(workspacePool(env.EDITOR_DATABASE_URL), session.user.id, changes);
+    const snapshot = await syncWorkspace(databasePool(env.EDITOR_DATABASE_URL), auth.userId, changes);
     return Response.json(snapshot, { headers });
   } catch (error) {
     console.error('Editor sync failed', error instanceof Error ? error.name : 'unknown');

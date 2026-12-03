@@ -5,8 +5,17 @@
   "regions": ["gru1"],
   "rewrites": [
     {
+      "source": "/enviar",
+      "destination": "/upload.html"
+    },
+    {
       "source": "/api/auth/:path(.*)",
       "destination": "/api/neon-auth?authPath=:path"
     }
-  ]
+  ],
+  "functions": {
+    "api/upload-file.ts": {
+      "maxDuration": 60
+    }
+  }
 }
