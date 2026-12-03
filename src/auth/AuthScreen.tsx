@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { AppLogo } from '../components/AppLogo';
 
 export const primaryButton = 'min-h-11 w-full rounded-lg bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-200 disabled:cursor-wait disabled:opacity-60';
 export const textButton = 'min-h-9 rounded-sm text-sm font-medium text-zinc-200 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-200 disabled:cursor-wait disabled:opacity-60';
@@ -17,6 +18,9 @@ export function AuthScreen({ title, description, children }: {
   return (
     <main className="h-dvh overflow-auto px-5 py-8 sm:px-8" aria-labelledby="auth-title">
       <div className="mx-auto flex min-h-full w-full max-w-100 flex-col justify-center">
+        <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-lg bg-[#F4F4F5] text-[#191919]">
+          <AppLogo className="h-6 w-auto" />
+        </div>
         <h1 ref={heading} id="auth-title" tabIndex={-1} className="text-[1.75rem] leading-tight font-semibold tracking-tight outline-none sm:text-[2rem]">
           {title}
         </h1>

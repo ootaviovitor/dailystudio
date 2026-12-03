@@ -11,6 +11,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import type { AccountProfile, ZoomMode } from '../types';
+import { AppLogo } from './AppLogo';
 
 interface TopbarProps {
   projectName: string;
@@ -108,8 +109,8 @@ export const Topbar: React.FC<TopbarProps> = ({
       {/* Left Zone: Brand + Editable Project Name */}
       <div className="flex items-center gap-3 min-w-0">
         <div className="flex items-center gap-2 shrink-0">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[#F4F4F5] text-[#09090B]">
-            <div className="h-3.5 w-2 rounded-[2px] border-[1.8px] border-[#09090B]" />
+          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[#F4F4F5] text-[#191919]">
+            <AppLogo className="h-[18px] w-auto" />
           </div>
           <span className="hidden text-sm font-semibold tracking-tight text-[#F4F4F5] whitespace-nowrap md:inline">
             Daily Studio
