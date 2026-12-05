@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handleEditorRequest } from '../api/editor.ts';
 import { createInitialDocument, createWidgetLayer } from '../src/data/presets.ts';
+import { getFocusGridLayout, normalizeFocusDays, toggleFocusDayCell } from '../src/utils/focusDays.ts';
 import { mergeProjectChanges, queueItem, receiveSnapshot, upgradeWorkspace, type WorkspaceData } from '../src/store/workspaceData.ts';
 import { montageProject, projectFromDocument, snapshotSchema, syncRequestSchema, type EditorSnapshot } from '../src/store/workspaceModel.ts';
 
@@ -106,4 +107,44 @@ test('the editor endpoint rejects missing, unverified and different-account sess
     const response = await handleEditorRequest(request, {}, async () => Response.json({ user, session: {} }));
     assert.equal(response.status, 401);
   }
+});
+
+test('focusDays widget syncs cleanly in both counter and grid variations and clamps day counts', () => {
+  const counterLayer = createWidgetLayer('focusDays');
+  assert.equal(counterLayer.widgetType, 'focusDays');
+  assert.deepEqual(counterLayer.focusDays, {
+    title: 'Foco no Projeto',
+    currentDay: 4,
+    totalDays: 21,
+    visual: 'counter',
+  });
+
+  const gridLayer = {
+    ...createWidgetLayer('focusDays'),
+    focusDays: {
+      title: '21 Dias Sem Açúcar',
+      currentDay: 4,
+      totalDays: 21,
+      visual: 'grid' as const,
+    },
+  };
+
+  const doc = createInitialDocument();
+  doc.layers.push(counterLayer, gridLayer);
+  const synced = montageProject(projectFromDocument(doc));
+  syncRequestSchema.parse({ draft: { id: 'focus-draft', baseRevision: 0, document: synced }, items: [] });
+  assert.equal(synced.screens[0].layers.length, 2);
+
+  assert.deepEqual(normalizeFocusDays(25, 21), { currentDay: 21, totalDays: 21 });
+  assert.deepEqual(normalizeFocusDays(-3, 0), { currentDay: 0, totalDays: 1 });
+  assert.deepEqual(normalizeFocusDays(10, 500), { currentDay: 10, totalDays: 365 });
+
+  assert.equal(toggleFocusDayCell(4, 21, 3), 3); // clicking 4th (last checked) unchecks it
+  assert.equal(toggleFocusDayCell(4, 21, 4), 5); // clicking 5th checks up to day 5
+  assert.equal(toggleFocusDayCell(4, 21, 1), 2); // clicking 2nd sets currentDay to 2
+
+  assert.equal(getFocusGridLayout(21).columns, 7);
+  assert.equal(getFocusGridLayout(7).columns, 7);
+  assert.equal(getFocusGridLayout(100).columns, 10);
+  assert.equal(getFocusGridLayout(365).columns, 15);
 });

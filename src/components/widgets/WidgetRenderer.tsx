@@ -3,6 +3,7 @@ import { WidgetLayer } from '../../types';
 import { getLayerLayoutWidth } from '../../utils/layerGeometry';
 import { CheckWidget } from './CheckWidget';
 import { ClockWidget } from './ClockWidget';
+import { FocusDaysWidget } from './FocusDaysWidget';
 import { MentionWidget } from './MentionWidget';
 import { TaskListWidget } from './TaskListWidget';
 
@@ -80,6 +81,19 @@ function WidgetContent({
           isEditing={isEditing}
           onChange={(patch) =>
             onUpdateWidgetData({ taskList: { ...layer.taskList!, ...patch } })
+          }
+          onFinishEdit={onFinishEdit}
+        />
+      );
+    case 'focusDays':
+      if (!layer.focusDays) return null;
+      return (
+        <FocusDaysWidget
+          data={layer.focusDays}
+          theme={layer.theme}
+          isEditing={isEditing}
+          onChange={(patch) =>
+            onUpdateWidgetData({ focusDays: { ...layer.focusDays!, ...patch } })
           }
           onFinishEdit={onFinishEdit}
         />

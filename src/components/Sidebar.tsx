@@ -15,6 +15,7 @@ import {
   Plus,
   QrCode,
   Star,
+  Target,
   Trash2,
   Type,
   Upload,
@@ -782,6 +783,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             </div>
                           ),
                         },
+                        {
+                          type: 'focusDays' as WidgetType,
+                          title: 'Dias de Foco',
+                          desc: 'Contador dia/período ou quadro de checks.',
+                          icon: Target,
+                          preview: (
+                            <div className="flex flex-col items-center gap-1.5">
+                              <div className="flex items-baseline gap-1 font-ui-mono text-[#F4F4F5]">
+                                <span className="text-[10px] font-sans text-[#A1A1AA]">dia</span>
+                                <span className="text-sm font-bold leading-none">4</span>
+                                <span className="text-[11px] text-[#A1A1AA]">/21</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                {[true, true, true, true, false, false, false].map((done, idx) => (
+                                  <span
+                                    key={idx}
+                                    className={`h-2 w-2 rounded-[2px] ${
+                                      done ? 'bg-green-400' : 'bg-[#27272A]'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ),
+                        },
                       ] as const
                     ).map((item) => {
                       const Icon = item.icon;
@@ -1042,10 +1068,14 @@ function FavoritesList({
       <ul className="space-y-1.5">
         {favorites.map((favorite) => {
           const { layer } = favorite;
-          const Icon = layer.type === 'text' ? Type : layer.widgetType === 'check' ? CheckCircle2
-            : layer.widgetType === 'clock' ? Clock : layer.widgetType === 'mention' ? AtSign : ListChecks;
+          const Icon = layer.type === 'text' ? Type
+            : layer.widgetType === 'check' ? CheckCircle2
+              : layer.widgetType === 'clock' ? Clock
+                : layer.widgetType === 'mention' ? AtSign
+                  : layer.widgetType === 'focusDays' ? Target
+                    : ListChecks;
           const title = layer.type === 'text' ? layer.text.trim()
-            : layer.check?.text || layer.mention?.label;
+            : layer.check?.text || layer.mention?.label || layer.focusDays?.title || layer.taskList?.title;
           const name = title || layer.name;
           return (
             <li

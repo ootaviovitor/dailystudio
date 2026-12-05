@@ -22,8 +22,11 @@ import {
   ListChecks,
   Lock,
   MapPin,
+  Minus,
+  Plus,
   RotateCcw,
   Star,
+  Target,
   Trash2,
   Type,
   Unlock,
@@ -31,6 +34,7 @@ import {
 import {
   BackgroundConfig,
   ClockVisual,
+  FocusDaysWidgetData,
   ScreenContent,
   FontFamilyName,
   Layer,
@@ -42,6 +46,12 @@ import {
   WidgetTheme,
 } from '../types';
 import { createId, FONT_FAMILIES, TEXT_COLOR_SWATCHES } from '../data/presets';
+import {
+  FOCUS_DAY_PRESETS,
+  MAX_FOCUS_TOTAL_DAYS,
+  MIN_FOCUS_TOTAL_DAYS,
+  normalizeFocusDays,
+} from '../utils/focusDays';
 import {
   clamp,
   getLayerScale,
@@ -184,6 +194,8 @@ export const Inspector: React.FC<InspectorProps> = ({
         );
       case 'taskList':
         return <ListChecks size={13} className="shrink-0 text-[#A1A1AA]" />;
+      case 'focusDays':
+        return <Target size={13} className="shrink-0 text-[#A1A1AA]" />;
     }
   };
 
@@ -197,6 +209,9 @@ export const Inspector: React.FC<InspectorProps> = ({
     }
     if (layer.widgetType === 'taskList' && layer.taskList?.title) {
       return layer.taskList.title;
+    }
+    if (layer.widgetType === 'focusDays' && layer.focusDays?.title) {
+      return layer.focusDays.title;
     }
     return layer.name;
   };
@@ -1088,6 +1103,16 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
         </div>
       )}
 
+      {/* Focus Days Widget Specific Fields */}
+      {layer.widgetType === 'focusDays' && layer.focusDays && (
+        <FocusDaysInspectorFields
+          data={layer.focusDays}
+          onChange={(patch) =>
+            onUpdate({ focusDays: { ...layer.focusDays!, ...patch } }, true)
+          }
+        />
+      )}
+
       {/* Widget Theme */}
       <div className="space-y-1.5 border-t border-[#1F1F23] pt-5">
         <span className="text-[11px] font-medium text-[#A1A1AA]">Tema visual</span>
@@ -1302,6 +1327,202 @@ function ColorControl({ label, value, onChange }: {
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
           />
         </label>
+      </div>
+    </div>
+  );
+}
+
+function FocusDaysInspectorFields({
+  data,
+  onChange,
+}: {
+  data: FocusDaysWidgetData;
+  onChange: (patch: Partial<FocusDaysWidgetData>) => void;
+}) {
+  const titleId = useId();
+  const currentId = useId();
+  const totalId = useId();
+  const rawTotalDays = Math.min(
+    MAX_FOCUS_TOTAL_DAYS,
+    Math.max(MIN_FOCUS_TOTAL_DAYS, Math.round(data.totalDays || 21))
+  );
+  const { currentDay, totalDays } = normalizeFocusDays(data.currentDay, rawTotalDays);
+
+  const [currentDraft, setCurrentDraft] = useState(String(currentDay));
+  const [totalDraft, setTotalDraft] = useState(String(totalDays));
+
+  useEffect(() => {
+    setCurrentDraft(String(currentDay));
+  }, [currentDay]);
+
+  useEffect(() => {
+    setTotalDraft(String(totalDays));
+  }, [totalDays]);
+
+  const commitDays = (nextCurrent: number, nextTotal: number) => {
+    const normalized = normalizeFocusDays(nextCurrent, nextTotal);
+    onChange(normalized);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <span className="text-[11px] font-medium text-[#A1A1AA]">Formato</span>
+        <SegmentedControl
+          value={data.visual}
+          onChange={(visual) => onChange({ visual })}
+          ariaLabel="Formato do contador de dias"
+          options={[
+            { value: 'counter' as const, label: 'Contador' },
+            { value: 'grid' as const, label: 'Quadro' },
+          ]}
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor={titleId} className="text-[11px] font-medium text-[#A1A1AA]">
+          Título
+        </label>
+        <input
+          id={titleId}
+          type="text"
+          value={data.title}
+          placeholder="Dias de Foco"
+          onChange={(e) => onChange({ title: e.target.value })}
+          className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#52525B] focus:outline-none"
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="space-y-1.5">
+          <label htmlFor={currentId} className="text-[11px] font-medium text-[#A1A1AA]">
+            Dia atual
+          </label>
+          <div className="flex items-center rounded-lg border border-[#27272A] bg-[#18181B] focus-within:border-[#52525B]">
+            <button
+              type="button"
+              aria-label="Diminuir dia atual"
+              disabled={currentDay <= 0}
+              onClick={() => commitDays(currentDay - 1, totalDays)}
+              className="flex h-8 w-7 shrink-0 items-center justify-center text-[#A1A1AA] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
+            >
+              <Minus size={12} />
+            </button>
+            <input
+              id={currentId}
+              type="text"
+              inputMode="numeric"
+              value={currentDraft}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/[^\d]/g, '');
+                setCurrentDraft(raw);
+                if (raw !== '') {
+                  commitDays(Number(raw), totalDays);
+                }
+              }}
+              onBlur={() => {
+                if (currentDraft === '') {
+                  setCurrentDraft(String(currentDay));
+                  return;
+                }
+                const normalized = normalizeFocusDays(Number(currentDraft), totalDays);
+                setCurrentDraft(String(normalized.currentDay));
+                onChange(normalized);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  commitDays(currentDay + 1, totalDays);
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  commitDays(currentDay - 1, totalDays);
+                } else if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                }
+              }}
+              className="h-8 w-full min-w-0 bg-transparent text-center font-ui-mono text-xs text-[#F4F4F5] outline-none"
+            />
+            <button
+              type="button"
+              aria-label="Aumentar dia atual"
+              disabled={currentDay >= totalDays}
+              onClick={() => commitDays(currentDay + 1, totalDays)}
+              className="flex h-8 w-7 shrink-0 items-center justify-center text-[#A1A1AA] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
+            >
+              <Plus size={12} />
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor={totalId} className="text-[11px] font-medium text-[#A1A1AA]">
+            Período (dias)
+          </label>
+          <input
+            id={totalId}
+            type="text"
+            inputMode="numeric"
+            value={totalDraft}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/[^\d]/g, '');
+              setTotalDraft(raw);
+              if (raw !== '') {
+                const parsed = Number(raw);
+                if (parsed >= MIN_FOCUS_TOTAL_DAYS) {
+                  const clampedTotal = Math.min(MAX_FOCUS_TOTAL_DAYS, Math.round(parsed));
+                  onChange({ totalDays: clampedTotal });
+                }
+              }
+            }}
+            onBlur={() => {
+              if (totalDraft === '' || Number(totalDraft) < MIN_FOCUS_TOTAL_DAYS) {
+                setTotalDraft(String(totalDays));
+                commitDays(data.currentDay, totalDays);
+                return;
+              }
+              const normalized = normalizeFocusDays(data.currentDay, Number(totalDraft));
+              setTotalDraft(String(normalized.totalDays));
+              setCurrentDraft(String(normalized.currentDay));
+              onChange(normalized);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                commitDays(currentDay, Math.min(MAX_FOCUS_TOTAL_DAYS, totalDays + 1));
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                commitDays(currentDay, Math.max(MIN_FOCUS_TOTAL_DAYS, totalDays - 1));
+              } else if (e.key === 'Enter') {
+                e.currentTarget.blur();
+              }
+            }}
+            className="h-8 w-full rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 text-center font-ui-mono text-xs text-[#F4F4F5] outline-none focus:border-[#52525B]"
+          />
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <span className="text-[11px] font-medium text-[#A1A1AA]">Períodos rápidos</span>
+        <div className="grid grid-cols-5 gap-1">
+          {FOCUS_DAY_PRESETS.map((preset) => {
+            const active = totalDays === preset;
+            return (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={active}
+                onClick={() => commitDays(currentDay, preset)}
+                className={`h-7 rounded-md font-ui-mono text-[11px] font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#F4F4F5] text-[#09090B]'
+                    : 'bg-[#18181B] text-[#A1A1AA] hover:bg-[#222226] hover:text-[#F4F4F5]'
+                }`}
+              >
+                {preset}d
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

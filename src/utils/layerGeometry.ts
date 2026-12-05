@@ -16,7 +16,12 @@ export function getLayerScale(layer: Layer) {
 }
 
 export function keepsWidgetProportions(layer: Layer) {
-  return layer.type === 'widget' && (layer.widgetType === 'check' || layer.widgetType === 'mention' || layer.widgetType === 'taskList');
+  return layer.type === 'widget' && (
+    layer.widgetType === 'check' ||
+    layer.widgetType === 'mention' ||
+    layer.widgetType === 'taskList' ||
+    layer.widgetType === 'focusDays'
+  );
 }
 
 export function getScaleLimits(layer: Layer) {
@@ -45,6 +50,7 @@ export function getMinLayerWidth(layer: Layer) {
   if (layer.widgetType === 'check') return 204;
   if (layer.widgetType === 'mention') return 172;
   if (layer.widgetType === 'taskList') return 280;
+  if (layer.widgetType === 'focusDays') return 260;
   return layer.clock?.visual === 'minimal' || layer.clock?.visual === 'glass'
     ? 0
     : MIN_RETRO_CLOCK_WIDTH;

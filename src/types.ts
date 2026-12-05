@@ -22,11 +22,13 @@ export type TextStylePreset = 'clean' | 'solid' | 'glass' | 'neon';
 
 export type TextAlignment = 'left' | 'center' | 'right';
 
-export type WidgetType = 'clock' | 'check' | 'mention' | 'taskList';
+export type WidgetType = 'clock' | 'check' | 'mention' | 'taskList' | 'focusDays';
 
 export type WidgetTheme = 'light' | 'dark' | 'frosted' | 'gradient';
 
 export type ClockVisual = 'minimal' | 'glass' | 'retro';
+
+export type FocusDaysVisual = 'counter' | 'grid';
 
 export interface BackgroundConfig {
   type: 'solid' | 'gradient' | 'image' | 'video';
@@ -101,11 +103,19 @@ export interface TaskListWidgetData {
   customBackgroundColor: string;
 }
 
+export interface FocusDaysWidgetData {
+  title: string;
+  currentDay: number;
+  totalDays: number;
+  visual: FocusDaysVisual;
+}
+
 export type WidgetData =
   | { widgetType: 'clock'; data: ClockWidgetData }
   | { widgetType: 'check'; data: CheckWidgetData }
   | { widgetType: 'mention'; data: MentionWidgetData }
-  | { widgetType: 'taskList'; data: TaskListWidgetData };
+  | { widgetType: 'taskList'; data: TaskListWidgetData }
+  | { widgetType: 'focusDays'; data: FocusDaysWidgetData };
 
 export interface WidgetLayer extends BaseLayer {
   type: 'widget';
@@ -116,6 +126,7 @@ export interface WidgetLayer extends BaseLayer {
   check?: CheckWidgetData;
   mention?: MentionWidgetData;
   taskList?: TaskListWidgetData;
+  focusDays?: FocusDaysWidgetData;
 }
 
 export type Layer = TextLayer | WidgetLayer;

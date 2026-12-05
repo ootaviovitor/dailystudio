@@ -280,6 +280,20 @@ export function createWidgetLayer(widgetType: WidgetType): WidgetLayer {
           customBackgroundColor: '#FFFFFF',
         },
       };
+    case 'focusDays':
+      return {
+        ...base,
+        name: 'Dias de Foco',
+        widgetType: 'focusDays',
+        y: 1020,
+        theme: 'frosted',
+        focusDays: {
+          title: 'Foco no Projeto',
+          currentDay: 4,
+          totalDays: 21,
+          visual: 'counter',
+        },
+      };
   }
 }
 

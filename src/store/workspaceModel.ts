@@ -17,7 +17,7 @@ const layer = z.discriminatedUnion('type', [
     stylePreset: z.enum(['clean', 'solid', 'glass', 'neon']), lineHeight: z.number(),
   }),
   baseLayer.extend({
-    type: z.literal('widget'), widgetType: z.enum(['clock', 'check', 'mention', 'taskList']), scale: z.number(),
+    type: z.literal('widget'), widgetType: z.enum(['clock', 'check', 'mention', 'taskList', 'focusDays']), scale: z.number(),
     theme: z.enum(['light', 'dark', 'frosted', 'gradient']),
     clock: z.object({ mode: z.enum(['auto', 'manual']), manualTime: z.string(), visual: z.enum(['minimal', 'glass', 'retro']), showDate: z.boolean() }).optional(),
     check: z.object({ text: z.string() }).optional(),
@@ -28,6 +28,12 @@ const layer = z.discriminatedUnion('type', [
       showPercentage: z.boolean(),
       backgroundMode: z.enum(['none', 'card', 'custom']),
       customBackgroundColor: z.string(),
+    }).optional(),
+    focusDays: z.object({
+      title: z.string(),
+      currentDay: z.number().int().min(0),
+      totalDays: z.number().int().min(1),
+      visual: z.enum(['counter', 'grid']),
     }).optional(),
   }),
 ]);
