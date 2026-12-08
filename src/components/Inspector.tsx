@@ -134,6 +134,8 @@ export const Inspector: React.FC<InspectorProps> = ({
   onToggleLock,
 }) => {
   const layersTopFirst = [...doc.layers].reverse();
+  const isImageBackground = doc.background.type === 'image';
+  const positionLimit = isImageBackground ? 100 : 40;
   const isMultiSelection = selectedLayerIds.length > 1;
   const alignmentAnchor = doc.layers.find((layer) => layer.id === selectedLayerIds[0]);
   const canAlign = doc.layers.some((layer) =>
@@ -388,7 +390,8 @@ export const Inspector: React.FC<InspectorProps> = ({
                   </div>
                   <input
                     type="range"
-                    min={1}
+                    aria-label="Zoom do fundo"
+                    min={isImageBackground ? 0.2 : 1}
                     max={2.4}
                     step={0.02}
                     value={doc.background.scale}
@@ -411,8 +414,9 @@ export const Inspector: React.FC<InspectorProps> = ({
                     </div>
                     <input
                       type="range"
-                      min={-40}
-                      max={40}
+                      aria-label="Posição horizontal do fundo"
+                      min={-positionLimit}
+                      max={positionLimit}
                       step={1}
                       value={doc.background.offsetX}
                       onPointerDown={() => onRecordSnapshot(doc)}
@@ -432,8 +436,9 @@ export const Inspector: React.FC<InspectorProps> = ({
                     </div>
                     <input
                       type="range"
-                      min={-40}
-                      max={40}
+                      aria-label="Posição vertical do fundo"
+                      min={-positionLimit}
+                      max={positionLimit}
                       step={1}
                       value={doc.background.offsetY}
                       onPointerDown={() => onRecordSnapshot(doc)}

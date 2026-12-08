@@ -12,6 +12,7 @@ import {
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
+  type BackgroundConfig,
   ScreenContent,
   Layer,
   LayerWidth,
@@ -155,6 +156,42 @@ function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function BackgroundImage({ src, background }: { src: string; background: BackgroundConfig }) {
+  const [naturalSize, setNaturalSize] = useState<{ width: number; height: number }>();
+  let style: React.CSSProperties = { visibility: 'hidden' };
+
+  if (naturalSize) {
+    const widthRatio = CANVAS_WIDTH / naturalSize.width;
+    const heightRatio = CANVAS_HEIGHT / naturalSize.height;
+    const initialScale = background.imageSizing === 'fit'
+      ? Math.min(1, widthRatio, heightRatio)
+      : Math.max(widthRatio, heightRatio);
+    const width = naturalSize.width * initialScale * background.scale;
+    const height = naturalSize.height * initialScale * background.scale;
+    style = {
+      width,
+      height,
+      left: (CANVAS_WIDTH - width) / 2 + (background.offsetX / 100) * CANVAS_WIDTH,
+      top: (CANVAS_HEIGHT - height) / 2 + (background.offsetY / 100) * CANVAS_HEIGHT,
+    };
+  }
+
+  return (
+    <img
+      src={src}
+      alt={background.mediaName || 'Fundo do story'}
+      crossOrigin="anonymous"
+      referrerPolicy="no-referrer"
+      className="absolute max-w-none"
+      style={style}
+      onLoad={({ currentTarget }) => setNaturalSize({
+        width: currentTarget.naturalWidth || CANVAS_WIDTH,
+        height: currentTarget.naturalHeight || CANVAS_HEIGHT,
+      })}
+    />
+  );
 }
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
@@ -583,16 +620,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             style={backgroundStyle}
           >
             {doc.background.type === 'image' && doc.background.mediaUrl && (
-              <img
+              <BackgroundImage
+                key={doc.background.mediaUrl}
                 src={doc.background.mediaUrl}
-                alt={doc.background.mediaName || 'Fundo do story'}
-                crossOrigin="anonymous"
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 h-full w-full object-cover"
-                style={{
-                  transform: `translate(${doc.background.offsetX}%, ${doc.background.offsetY}%) scale(${doc.background.scale})`,
-                  transformOrigin: 'center center',
-                }}
+                background={doc.background}
               />
             )}
 

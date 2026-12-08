@@ -486,6 +486,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               type: 'image',
                               mediaUrl: photo.url,
                               mediaName: photo.name,
+                              imageSizing: undefined,
                               scale: 1,
                               offsetX: 0,
                               offsetY: 0,

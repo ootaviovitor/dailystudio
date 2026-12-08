@@ -165,6 +165,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
       } else {
         store.updateBackground({
           type, localMediaId: id, mediaUrl: null, mediaName: null,
+          imageSizing: type === 'image' ? 'fit' : undefined,
           scale: 1, offsetX: 0, offsetY: 0, overlayOpacity: 0.25,
         }, true, screenId, originalBackground);
       }

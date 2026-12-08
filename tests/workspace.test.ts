@@ -13,19 +13,19 @@ function workspace(): WorkspaceData {
 test('the synced project retains independent framing and media references without the files or their names', () => {
   const doc = createInitialDocument();
   doc.background = { ...doc.background, type: 'image', mediaUrl: 'data:image/png;base64,eA==',
-    mediaName: 'my-photo.png', localMediaId: 'photo-1', scale: 1.4, offsetY: 23 };
+    mediaName: 'my-photo.png', localMediaId: 'photo-1', imageSizing: 'fit', scale: 1.4, offsetY: 23 };
   const project = projectFromDocument(doc);
   project.screens.push({
     ...project.screens[0], id: 'screen-2', name: 'Tela 2',
-    background: { ...doc.background, localMediaId: 'photo-2', offsetY: -19, scale: 1.1 },
+    background: { ...doc.background, localMediaId: 'photo-2', imageSizing: undefined, offsetY: -19, scale: 1.1 },
   });
   const request = { draft: { id: 'draft', baseRevision: 0, document: project }, items: [] };
   assert.equal(syncRequestSchema.safeParse(request).success, false);
   const synced = montageProject(project);
   syncRequestSchema.parse({ ...request, draft: { ...request.draft, document: synced } });
   assert.deepEqual(synced.screens.map(({ background }) =>
-    [background.mediaUrl, background.mediaName, background.localMediaId, background.offsetY, background.scale]
-  ), [[null, null, 'photo-1', 23, 1.4], [null, null, 'photo-2', -19, 1.1]]);
+    [background.mediaUrl, background.mediaName, background.localMediaId, background.imageSizing, background.offsetY, background.scale]
+  ), [[null, null, 'photo-1', 'fit', 23, 1.4], [null, null, 'photo-2', undefined, -19, 1.1]]);
 });
 
 test('legacy stored projects, drafts and conflicts open on the same screen and legacy writes are rejected', () => {

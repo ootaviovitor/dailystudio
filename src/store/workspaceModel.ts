@@ -51,6 +51,7 @@ const contentSchema = z.object({
     mediaUrl: z.string().refine(isBuiltInMedia).nullable(),
     mediaName: z.string().nullable(),
     localMediaId: id.optional(),
+    imageSizing: z.literal('fit').optional(),
     scale: z.number(), offsetX: z.number(), offsetY: z.number(),
     overlayOpacity: z.number(), overlayColor: z.string(),
   }).refine((background) => !background.localMediaId || (background.mediaUrl === null && background.mediaName === null)),

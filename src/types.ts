@@ -37,9 +37,10 @@ export interface BackgroundConfig {
   mediaUrl: string | null;
   mediaName: string | null;
   localMediaId?: string;
-  scale: number; // 1 to 2.5
-  offsetX: number; // -50 to 50 (percent)
-  offsetY: number; // -50 to 50 (percent)
+  imageSizing?: 'fit'; // Fit large uploads inside the canvas. Defaults to cover.
+  scale: number; // Zoom relative to the initial media size
+  offsetX: number; // Percentage of canvas width
+  offsetY: number; // Percentage of canvas height
   overlayOpacity: number; // 0 to 0.85
   overlayColor: string;
 }

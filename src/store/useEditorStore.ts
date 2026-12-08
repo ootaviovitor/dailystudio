@@ -276,7 +276,7 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
             ...screen,
             background: {
               ...screen.background,
-              ...(replacesLocalMedia ? { localMediaId: undefined } : {}),
+              ...(replacesLocalMedia ? { localMediaId: undefined, imageSizing: undefined } : {}),
               ...patch,
             },
           };

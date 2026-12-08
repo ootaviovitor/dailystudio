@@ -117,6 +117,9 @@ export async function exportStageAsPng(
   signal?: AbortSignal
 ): Promise<void> {
   await document.fonts.ready;
+  if (background.type === 'image') {
+    await artboardEl.querySelector<HTMLImageElement>('[data-export-background="true"] img')?.decode();
+  }
   // Wait a frame so UI cleanly hides selection handles & safe area
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
