@@ -103,6 +103,20 @@ input[type="range"].studio-slider::-moz-range-thumb:hover {
   transform: scale(1.18);
 }
 
+input[type="range"].studio-framing-slider {
+  height: 20px;
+  background: linear-gradient(#27272a, #27272a) center / 100% 4px no-repeat;
+}
+
+input[type="range"].studio-framing-slider:hover {
+  background: linear-gradient(#3f3f46, #3f3f46) center / 100% 4px no-repeat;
+}
+
+input[type="range"].studio-framing-slider:focus-visible {
+  outline: 1px solid #a1a1aa;
+  outline-offset: 2px;
+}
+
 /* Subtle architectural dot grid for stage background */
 .studio-stage-grid {
   background-color: #09090b;

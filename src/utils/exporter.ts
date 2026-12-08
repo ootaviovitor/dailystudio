@@ -1,5 +1,6 @@
 import { toPng } from 'html-to-image';
 import { BackgroundConfig, CANVAS_HEIGHT, CANVAS_WIDTH } from '../types';
+import { getBackgroundGeometry } from './backgroundFraming';
 
 export function exportFileBase(project: string, screen: string, index: number) {
   const slug = (value: string, fallback: string) => value.normalize('NFD')
@@ -28,7 +29,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function drawCoverVideoFrame(
+function drawVideoFrame(
   ctx: CanvasRenderingContext2D,
   video: HTMLVideoElement,
   background: BackgroundConfig
@@ -36,16 +37,11 @@ function drawCoverVideoFrame(
   ctx.fillStyle = background.color;
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-  const vw = video.videoWidth || CANVAS_WIDTH;
-  const vh = video.videoHeight || CANVAS_HEIGHT;
-  const coverScale = Math.max(CANVAS_WIDTH / vw, CANVAS_HEIGHT / vh);
-  const drawW = vw * coverScale * background.scale;
-  const drawH = vh * coverScale * background.scale;
-
-  const dx = (CANVAS_WIDTH - drawW) / 2 + (background.offsetX / 100) * CANVAS_WIDTH;
-  const dy = (CANVAS_HEIGHT - drawH) / 2 + (background.offsetY / 100) * CANVAS_HEIGHT;
-
-  ctx.drawImage(video, dx, dy, drawW, drawH);
+  const { rect } = getBackgroundGeometry(background, {
+    width: video.videoWidth || CANVAS_WIDTH,
+    height: video.videoHeight || CANVAS_HEIGHT,
+  });
+  ctx.drawImage(video, rect.left, rect.top, rect.width, rect.height);
 
   if (background.overlayOpacity > 0) {
     ctx.save();
@@ -134,7 +130,7 @@ export async function exportStageAsPng(
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Falha ao inicializar contexto 2D do canvas.');
 
-    drawCoverVideoFrame(ctx, videoEl, background);
+    drawVideoFrame(ctx, videoEl, background);
     ctx.drawImage(overlayImg, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     const finalDataUrl = canvas.toDataURL('image/png');
@@ -251,7 +247,7 @@ export async function exportStageAsVideo({
   };
 
   const drawFrame = () => {
-    drawCoverVideoFrame(ctx, videoEl, background);
+    drawVideoFrame(ctx, videoEl, background);
     ctx.drawImage(overlayImg, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
   };
   const preferred = getPreferredVideoMime();

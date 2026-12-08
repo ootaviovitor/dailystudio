@@ -24,7 +24,6 @@ import {
   MapPin,
   Minus,
   Plus,
-  RotateCcw,
   Star,
   Target,
   Trash2,
@@ -68,6 +67,7 @@ import {
 } from '../utils/layerGeometry';
 import type { Alignment } from '../utils/layerAlignment';
 import { SegmentedControl } from './SegmentedControl';
+import { BackgroundFramingControls, type BackgroundFramingActions } from './BackgroundFramingControls';
 
 interface InspectorProps {
   doc: ScreenContent;
@@ -78,6 +78,7 @@ interface InspectorProps {
   onSaveFavorite: (layer: Layer) => Promise<boolean>;
   onSelectLayer: (id: string | null, extend?: boolean) => void;
   onUpdateBackground: (patch: Partial<BackgroundConfig>, recordHistory?: boolean) => void;
+  framing?: BackgroundFramingActions & { mediaKey: string; background: BackgroundConfig };
   onUpdateLayer: (id: string, patch: Partial<Layer>, recordHistory?: boolean) => void;
   onRecordSnapshot: (snapshot: ScreenContent) => void;
   onMoveLayerOrder: (id: string, dir: 'up' | 'down' | 'front' | 'back') => void;
@@ -125,6 +126,7 @@ export const Inspector: React.FC<InspectorProps> = ({
   onSaveFavorite,
   onSelectLayer,
   onUpdateBackground,
+  framing,
   onUpdateLayer,
   onRecordSnapshot,
   onMoveLayerOrder,
@@ -134,8 +136,6 @@ export const Inspector: React.FC<InspectorProps> = ({
   onToggleLock,
 }) => {
   const layersTopFirst = [...doc.layers].reverse();
-  const isImageBackground = doc.background.type === 'image';
-  const positionLimit = isImageBackground ? 100 : 40;
   const isMultiSelection = selectedLayerIds.length > 1;
   const alignmentAnchor = doc.layers.find((layer) => layer.id === selectedLayerIds[0]);
   const canAlign = doc.layers.some((layer) =>
@@ -362,95 +362,7 @@ export const Inspector: React.FC<InspectorProps> = ({
         {/* CASE 1: NO SELECTION -> BACKGROUND SETTINGS */}
         {!selectedLayer && !isMultiSelection && (
           <>
-            {(doc.background.type === 'image' || doc.background.type === 'video') && (
-              <div className="space-y-4 pb-5 border-b border-[#1F1F23]">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-[#A1A1AA]">
-                    Enquadramento
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateBackground({ scale: 1, offsetX: 0, offsetY: 0 }, true)
-                    }
-                    className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#8E8E93] hover:bg-[#1E1E22] hover:text-[#F4F4F5] transition-colors cursor-pointer"
-                  >
-                    <RotateCcw size={11} />
-                    <span>Resetar</span>
-                  </button>
-                </div>
-
-                {/* Zoom / Scale */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#8E8E93]">Zoom</span>
-                    <span className="font-ui-mono text-[#E4E4E7]">
-                      {Math.round(doc.background.scale * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    aria-label="Zoom do fundo"
-                    min={isImageBackground ? 0.2 : 1}
-                    max={2.4}
-                    step={0.02}
-                    value={doc.background.scale}
-                    onPointerDown={() => onRecordSnapshot(doc)}
-                    onChange={(e) =>
-                      onUpdateBackground({ scale: Number(e.target.value) }, false)
-                    }
-                    className="studio-slider"
-                  />
-                </div>
-
-                {/* Horizontal & Vertical Position */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[#8E8E93]">Horizontal</span>
-                      <span className="font-ui-mono text-[#E4E4E7]">
-                        {doc.background.offsetX > 0 ? `+${doc.background.offsetX}%` : `${doc.background.offsetX}%`}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      aria-label="Posição horizontal do fundo"
-                      min={-positionLimit}
-                      max={positionLimit}
-                      step={1}
-                      value={doc.background.offsetX}
-                      onPointerDown={() => onRecordSnapshot(doc)}
-                      onChange={(e) =>
-                        onUpdateBackground({ offsetX: Number(e.target.value) }, false)
-                      }
-                      className="studio-slider"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[#8E8E93]">Vertical</span>
-                      <span className="font-ui-mono text-[#E4E4E7]">
-                        {doc.background.offsetY > 0 ? `+${doc.background.offsetY}%` : `${doc.background.offsetY}%`}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      aria-label="Posição vertical do fundo"
-                      min={-positionLimit}
-                      max={positionLimit}
-                      step={1}
-                      value={doc.background.offsetY}
-                      onPointerDown={() => onRecordSnapshot(doc)}
-                      onChange={(e) =>
-                        onUpdateBackground({ offsetY: Number(e.target.value) }, false)
-                      }
-                      className="studio-slider"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
+            {framing && <BackgroundFramingControls key={framing.mediaKey} {...framing} />}
 
             {/* Overlay / Scrim */}
             <div className="space-y-3.5">

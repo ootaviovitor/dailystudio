@@ -12,7 +12,6 @@ import {
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
-  type BackgroundConfig,
   ScreenContent,
   Layer,
   LayerWidth,
@@ -23,6 +22,7 @@ import {
   keepsWidgetProportions, MAX_LAYER_WIDTH, rotatePoint,
 } from '../utils/layerGeometry';
 import { getLayerBounds, measureLayerBounds, snapLayerPosition, snapResizeValue, type LayerBounds } from '../utils/layerAlignment';
+import type { BackgroundRect, FramingGesture, MediaSize } from '../utils/backgroundFraming';
 import { TextLayerContent } from './TextLayerContent';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 import {
@@ -43,6 +43,9 @@ interface CanvasStageProps {
   draggingItem?: StudioDragItem | null;
   artboardRef: React.RefObject<HTMLDivElement | null>;
   videoRef: React.RefObject<HTMLVideoElement | null>;
+  backgroundRect?: BackgroundRect;
+  onBeginBackgroundMove?: () => FramingGesture;
+  onBackgroundMediaSize: (size: MediaSize) => void;
   onEffectiveScaleChange: (scale: number) => void;
   onSelectedWidthChange: (size: LayerWidth | null) => void;
   onSelectLayer: (id: string | null, extend?: boolean) => void;
@@ -158,38 +161,81 @@ function formatTime(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function BackgroundImage({ src, background }: { src: string; background: BackgroundConfig }) {
-  const [naturalSize, setNaturalSize] = useState<{ width: number; height: number }>();
-  let style: React.CSSProperties = { visibility: 'hidden' };
+interface BackgroundMoveProps {
+  offsetX: number;
+  offsetY: number;
+  onBeginGesture: () => FramingGesture;
+}
 
-  if (naturalSize) {
-    const widthRatio = CANVAS_WIDTH / naturalSize.width;
-    const heightRatio = CANVAS_HEIGHT / naturalSize.height;
-    const initialScale = background.imageSizing === 'fit'
-      ? Math.min(1, widthRatio, heightRatio)
-      : Math.max(widthRatio, heightRatio);
-    const width = naturalSize.width * initialScale * background.scale;
-    const height = naturalSize.height * initialScale * background.scale;
-    style = {
-      width,
-      height,
-      left: (CANVAS_WIDTH - width) / 2 + (background.offsetX / 100) * CANVAS_WIDTH,
-      top: (CANVAS_HEIGHT - height) / 2 + (background.offsetY / 100) * CANVAS_HEIGHT,
+function BackgroundMoveSurface({ offsetX, offsetY, onBeginGesture }: BackgroundMoveProps) {
+  const surface = useRef<HTMLDivElement>(null);
+  const framing = useRef({ offsetX, offsetY, onBeginGesture });
+  const drag = useRef<(MediaSize & {
+    id: number; x: number; y: number;
+    start?: { offsetX: number; offsetY: number; gesture: FramingGesture };
+  }) | null>(null);
+
+  useLayoutEffect(() => {
+    framing.current = { offsetX, offsetY, onBeginGesture };
+  }, [offsetX, offsetY, onBeginGesture]);
+
+  useLayoutEffect(() => {
+    const element = surface.current;
+    function cancel() {
+      const pointer = drag.current;
+      if (!pointer) return;
+      drag.current = null;
+      if (element?.hasPointerCapture(pointer.id)) element.releasePointerCapture(pointer.id);
+      pointer.start?.gesture.cancel();
+    }
+    function handlePointer(event: PointerEvent) {
+      const pointer = drag.current;
+      if (!pointer || pointer.id !== event.pointerId) return;
+      if (event.type === 'pointercancel') {
+        cancel();
+        return;
+      }
+      const finish = event.type === 'pointerup';
+      if (finish) drag.current = null;
+      const dx = event.clientX - pointer.x;
+      const dy = event.clientY - pointer.y;
+      if (!pointer.start && dx === 0 && dy === 0) return;
+      const { offsetX, offsetY, onBeginGesture } = framing.current;
+      const start = pointer.start ??= { offsetX, offsetY, gesture: onBeginGesture() };
+      const patch = { offsetX: start.offsetX + dx * 100 / pointer.width, offsetY: start.offsetY + dy * 100 / pointer.height };
+      if (finish) {
+        start.gesture.commit(patch);
+      } else {
+        start.gesture.preview(patch);
+      }
+    }
+    window.addEventListener('pointermove', handlePointer);
+    window.addEventListener('pointerup', handlePointer);
+    window.addEventListener('pointercancel', handlePointer);
+    window.addEventListener('blur', cancel);
+    return () => {
+      window.removeEventListener('pointermove', handlePointer);
+      window.removeEventListener('pointerup', handlePointer);
+      window.removeEventListener('pointercancel', handlePointer);
+      window.removeEventListener('blur', cancel);
+      cancel();
     };
-  }
+  }, []);
 
   return (
-    <img
-      src={src}
-      alt={background.mediaName || 'Fundo do story'}
-      crossOrigin="anonymous"
-      referrerPolicy="no-referrer"
-      className="absolute max-w-none"
-      style={style}
-      onLoad={({ currentTarget }) => setNaturalSize({
-        width: currentTarget.naturalWidth || CANVAS_WIDTH,
-        height: currentTarget.naturalHeight || CANVAS_HEIGHT,
-      })}
+    <div
+      ref={surface}
+      data-export-ignore="true"
+      aria-hidden="true"
+      className="absolute inset-0 z-50 cursor-grab touch-none active:cursor-grabbing"
+      onPointerDown={(event) => {
+        if (event.button !== 0 || !event.isPrimary || drag.current) return;
+        event.stopPropagation();
+        const { width, height } = event.currentTarget.getBoundingClientRect();
+        if (!width || !height) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, width, height };
+      }}
     />
   );
 }
@@ -206,6 +252,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   draggingItem = null,
   artboardRef,
   videoRef,
+  backgroundRect,
+  onBeginBackgroundMove,
+  onBackgroundMediaSize,
   onEffectiveScaleChange,
   onSelectedWidthChange,
   onSelectLayer,
@@ -232,6 +281,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [duration, setDuration] = useState(0);
 
   const hasVideo = doc.background.type === 'video' && Boolean(doc.background.mediaUrl);
+  const mediaStyle: React.CSSProperties = backgroundRect ?? { visibility: 'hidden' };
   const scale = zoomMode === 'fit' ? fitScale : zoomMode;
   const selectedLayer = doc.layers.find((layer) => layer.id === selectedLayerId);
   const selectedVisible = selectedLayer?.visible;
@@ -534,6 +584,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     return { x: Math.round(x), y: Math.round(y) };
   };
 
+  function reportVideoSize(video: HTMLVideoElement) {
+    if (video.videoWidth && video.videoHeight) {
+      onBackgroundMediaSize({ width: video.videoWidth, height: video.videoHeight });
+    }
+  }
+
   const handleStageDragOver = (event: React.DragEvent<HTMLElement>) => {
     const isItem = Boolean(draggingItem) || hasStudioDragItem(event.dataTransfer);
     const isFile = event.dataTransfer.types.includes('Files');
@@ -620,15 +676,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             style={backgroundStyle}
           >
             {doc.background.type === 'image' && doc.background.mediaUrl && (
-              <BackgroundImage
+              <img
                 key={doc.background.mediaUrl}
                 src={doc.background.mediaUrl}
-                background={doc.background}
+                alt={doc.background.mediaName || 'Fundo do story'}
+                crossOrigin="anonymous"
+                referrerPolicy="no-referrer"
+                className="absolute max-w-none"
+                style={mediaStyle}
+                onLoad={({ currentTarget }) => onBackgroundMediaSize({
+                  width: currentTarget.naturalWidth || CANVAS_WIDTH,
+                  height: currentTarget.naturalHeight || CANVAS_HEIGHT,
+                })}
               />
             )}
 
             {doc.background.type === 'video' && doc.background.mediaUrl && (
               <video
+                key={doc.background.mediaUrl}
                 ref={videoRef}
                 src={doc.background.mediaUrl}
                 playsInline
@@ -638,17 +703,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 onLoadedMetadata={(e) => {
                   const vid = e.currentTarget;
                   setDuration(vid.duration || 0);
+                  reportVideoSize(vid);
                 }}
+                onResize={(e) => reportVideoSize(e.currentTarget)}
                 onTimeUpdate={(e) => {
                   setCurrentTime(e.currentTarget.currentTime);
                 }}
                 onPlay={() => setIsPlaying(true)}
                 onPause={() => setIsPlaying(false)}
-                className="absolute inset-0 h-full w-full object-cover"
-                style={{
-                  transform: `translate(${doc.background.offsetX}%, ${doc.background.offsetY}%) scale(${doc.background.scale})`,
-                  transformOrigin: 'center center',
-                }}
+                className="absolute max-w-none"
+                style={mediaStyle}
               />
             )}
 
@@ -941,6 +1005,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 </div>
               </div>
             </div>
+          )}
+          {onBeginBackgroundMove && (
+            <BackgroundMoveSurface
+              offsetX={doc.background.offsetX}
+              offsetY={doc.background.offsetY}
+              onBeginGesture={onBeginBackgroundMove}
+            />
           )}
         </div>
       </div>

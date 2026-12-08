@@ -19,6 +19,7 @@ import {
   getPreferredVideoMime,
 } from './utils/exporter';
 import { measureLayerBounds, type Alignment } from './utils/layerAlignment';
+import { getBackgroundGeometry, type FramingGesture, type FramingPatch, type MediaSize } from './utils/backgroundFraming';
 
 function isTypingInField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -76,6 +77,11 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
   const [duplicating, setDuplicating] = useState(false);
   const [phoneUploadOpen, setPhoneUploadOpen] = useState(false);
   const [backgroundPreview, setBackgroundPreview] = useState<Partial<BackgroundConfig> | null>(null);
+  const [backgroundMediaSize, setBackgroundMediaSize] = useState<{ key: string; size: MediaSize }>();
+  const [movingBackground, setMovingBackground] = useState(false);
+  const [framingDraft, setFramingDraft] = useState<{ key: string; patch: FramingPatch } | null>(null);
+  const [exportState, setExportState] = useState(INITIAL_EXPORT_STATE);
+  const activeFramingGesture = useRef<symbol | null>(null);
   const [draggingItem, setDraggingItem] = useState<StudioDragItem | null>(null);
   const latestUpload = useRef(new Map<string, symbol>());
   const displayedScreen = exportScreen ?? store.doc;
@@ -115,8 +121,64 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
   const previewedBackground = activeBackgroundPreview
     ? { ...background, ...activeBackgroundPreview }
     : background;
+  const mediaKey = previewedBackground.mediaUrl
+    ? `${displayedScreen.id}:${previewedBackground.type}:${previewedBackground.mediaUrl}` : '';
+  const mediaSize = mediaKey && backgroundMediaSize?.key === mediaKey ? backgroundMediaSize.size : undefined;
+  const hasLayerSelection = store.selectedLayerIds.length > 0;
+  const isPreviewingBackground = Boolean(activeBackgroundPreview);
+  const canFrame = Boolean(mediaSize) && !isPreviewingBackground && !exportState.active && !hasLayerSelection;
+  const framedBackground = canFrame && framingDraft?.key === mediaKey
+    ? { ...previewedBackground, ...framingDraft.patch }
+    : previewedBackground;
+  const geometry = mediaSize ? getBackgroundGeometry(framedBackground, mediaSize) : undefined;
   const document = { ...displayedScreen, background: previewedBackground };
   const activeMediaError = (mediaError?.screenId === store.doc.id ? mediaError.message : undefined) ?? activeAttachment?.error;
+
+  const cancelFramingGesture = useCallback(() => {
+    activeFramingGesture.current = null;
+    setFramingDraft(null);
+  }, []);
+
+  const exitBackgroundMove = useCallback(() => {
+    cancelFramingGesture();
+    setMovingBackground(false);
+  }, [cancelFramingGesture]);
+
+  useLayoutEffect(() => {
+    exitBackgroundMove();
+  }, [mediaKey, isPreviewingBackground, exportState.active, hasLayerSelection, exitBackgroundMove]);
+
+  function reportBackgroundMediaSize(size: MediaSize) {
+    setBackgroundMediaSize((previous) => previous?.key === mediaKey && previous.size.width === size.width
+      && previous.size.height === size.height ? previous : { key: mediaKey, size });
+  }
+
+  function commitFraming(patch: FramingPatch, screen = store.doc) {
+    cancelFramingGesture();
+    const changed = (['scale', 'offsetX', 'offsetY'] as const).some((key) => {
+      const value = patch[key];
+      return value !== undefined && Math.abs(value - screen.background[key]) > 1e-8;
+    });
+    if (changed) store.updateBackground(patch, true, screen.id, screen.background);
+  }
+
+  function beginFramingGesture(): FramingGesture {
+    const screen = store.doc;
+    const id = Symbol();
+    cancelFramingGesture();
+    activeFramingGesture.current = id;
+    return {
+      preview(patch) {
+        if (activeFramingGesture.current === id) setFramingDraft({ key: mediaKey, patch });
+      },
+      commit(patch) {
+        if (activeFramingGesture.current === id) commitFraming(patch, screen);
+      },
+      cancel() {
+        if (activeFramingGesture.current === id) cancelFramingGesture();
+      },
+    };
+  }
 
   const handleDropStudioItem = useCallback(
     (item: StudioDragItem, position: { x: number; y: number }) => {
@@ -153,6 +215,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
       setMediaError({ screenId, message: 'Selecione um arquivo de ' + (type === 'image' ? 'imagem' : 'vídeo') + ' compatível.' });
       return false;
     }
+    exitBackgroundMove();
     const reattachId = reattach && missingMedia && originalBackground.type === type ? originalBackground.localMediaId : undefined;
     const id = reattachId ?? crypto.randomUUID();
     const upload = Symbol();
@@ -213,10 +276,6 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
       ? previous
       : next);
   }, []);
-  const [exportState, setExportState] = useState<ExportProgressState>(
-    INITIAL_EXPORT_STATE
-  );
-
   const hasVideoBackground =
     background.type === 'video' && Boolean(background.mediaUrl);
 
@@ -228,6 +287,11 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
   // PC-First Keyboard Shortcuts (disabled while typing in inputs/textareas)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && (movingBackground || activeFramingGesture.current)) {
+        e.preventDefault();
+        exitBackgroundMove();
+        return;
+      }
       if (exportState.active || isTypingInField(e.target)) return;
 
       const isMod = e.ctrlKey || e.metaKey;
@@ -236,6 +300,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
       // Undo: Ctrl+Z / Cmd+Z
       if (isMod && !e.shiftKey && key === 'z') {
         e.preventDefault();
+        cancelFramingGesture();
         store.undo();
         return;
       }
@@ -243,6 +308,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
       // Redo: Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y / Cmd+Y
       if ((isMod && e.shiftKey && key === 'z') || (isMod && key === 'y')) {
         e.preventDefault();
+        cancelFramingGesture();
         store.redo();
         return;
       }
@@ -293,6 +359,9 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     exportState.active,
+    movingBackground,
+    exitBackgroundMove,
+    cancelFramingGesture,
     store.selectedLayerId,
     store.undo,
     store.redo,
@@ -318,6 +387,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
       store.project.screens.findIndex(({ id }) => id === store.doc.id));
     const controller = new AbortController();
     exportAbortRef.current = controller;
+    exitBackgroundMove();
     store.setEditingLayerId(null);
     setExportScreen(store.doc);
     setExportState({
@@ -394,8 +464,8 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
           syncTone={syncState.tone}
           canUndo={store.canUndo}
           canRedo={store.canRedo}
-          onUndo={store.undo}
-          onRedo={store.redo}
+          onUndo={() => { cancelFramingGesture(); store.undo(); }}
+          onRedo={() => { cancelFramingGesture(); store.redo(); }}
           zoomMode={store.zoomMode}
           effectiveScale={effectiveScale}
           onChangeZoom={store.setZoomMode}
@@ -487,17 +557,20 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
 
             <CanvasStage
               key={displayedScreen.id}
-              doc={document}
+              doc={{ ...document, background: framedBackground }}
               selectedLayerId={store.selectedLayerId}
               selectedLayerIds={store.selectedLayerIds}
               editingLayerId={store.editingLayerId}
               zoomMode={store.zoomMode}
               showSafeArea={store.showSafeArea}
               isExporting={exportState.active}
-              isPreviewingBackground={Boolean(activeBackgroundPreview)}
+              isPreviewingBackground={isPreviewingBackground}
               draggingItem={draggingItem}
               artboardRef={artboardRef}
               videoRef={videoRef}
+              backgroundRect={geometry?.rect}
+              onBackgroundMediaSize={reportBackgroundMediaSize}
+              onBeginBackgroundMove={canFrame && movingBackground ? beginFramingGesture : undefined}
               onEffectiveScaleChange={setEffectiveScale}
               onSelectedWidthChange={reportSelectedWidth}
               onSelectLayer={store.setSelectedLayerId}
@@ -511,6 +584,18 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
 
           <Inspector
             doc={document}
+            framing={canFrame && geometry ? {
+              mediaKey,
+              background: framedBackground,
+              geometry,
+              moving: movingBackground,
+              onToggleMoving: () => {
+                if (movingBackground) exitBackgroundMove();
+                else setMovingBackground(true);
+              },
+              onBeginGesture: beginFramingGesture,
+              onCommit: commitFraming,
+            } : undefined}
             selectedLayer={store.selectedLayer}
             selectedLayerIds={store.selectedLayerIds}
             onAlignLayers={alignLayers}
