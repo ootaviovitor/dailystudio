@@ -56,11 +56,14 @@ import {
   getLayerScale,
   getMinLayerWidth,
   getScaleLimits,
+  getTextBackgroundOpacity,
+  getTextBackgroundRadius,
   getTextGlowColor,
   hasTextBackground,
   keepsWidgetProportions,
   MAX_FONT_SIZE,
   MAX_LAYER_WIDTH,
+  MAX_LINE_HIGHLIGHT_RADIUS,
   MAX_WIDGET_SCALE,
   MIN_FONT_SIZE,
   MIN_WIDGET_SCALE,
@@ -110,11 +113,12 @@ const CLOCK_VISUALS: { id: ClockVisual; label: string }[] = [
   { id: 'retro', label: 'Retrô' },
 ];
 
-const TEXT_PRESETS: { id: TextStylePreset; label: string }[] = [
+const TEXT_PRESETS: { id: TextStylePreset; label: string; title?: string }[] = [
   { id: 'clean', label: 'Limpo' },
   { id: 'solid', label: 'Sólida' },
   { id: 'glass', label: 'Vidro' },
   { id: 'neon', label: 'Neon' },
+  { id: 'lineHighlight', label: 'Linha', title: 'Destaque por linha' },
 ];
 
 export const Inspector: React.FC<InspectorProps> = ({
@@ -578,6 +582,8 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
 }) => {
   const scale = getLayerScale(layer);
   const backgroundEnabled = hasTextBackground(layer);
+  const backgroundOpacity = getTextBackgroundOpacity(layer);
+  const backgroundRadius = getTextBackgroundRadius(layer);
   const effectiveFontSize = Math.round(layer.fontSize * scale);
   return (
     <div className="space-y-5">
@@ -598,9 +604,17 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
           <span className="text-[11px] font-medium text-[#A1A1AA]">Estilo</span>
           <SegmentedControl
             value={layer.stylePreset}
-            onChange={(stylePreset) => onUpdate({ stylePreset }, true)}
+            onChange={(stylePreset) =>
+              onUpdate(
+                stylePreset === 'lineHighlight' && layer.backgroundEnabled === false
+                  ? { stylePreset, backgroundEnabled: undefined }
+                  : { stylePreset },
+                true,
+              )
+            }
             ariaLabel="Estilo do texto"
-            options={TEXT_PRESETS.map((p) => ({ value: p.id, label: p.label }))}
+            size="sm"
+            options={TEXT_PRESETS.map((p) => ({ value: p.id, label: p.label, title: p.title }))}
           />
         </div>
 
@@ -687,11 +701,64 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
             />
           </label>
           {backgroundEnabled && (
-            <ColorControl
-              label="Cor do fundo"
-              value={layer.backgroundColor}
-              onChange={(backgroundColor) => onUpdate({ backgroundColor, glowColor: getTextGlowColor(layer) })}
-            />
+            <>
+              <ColorControl
+                label="Cor do fundo"
+                value={layer.backgroundColor}
+                onChange={(backgroundColor) =>
+                  onUpdate({
+                    backgroundColor,
+                    ...(layer.stylePreset === 'neon' ? { glowColor: getTextGlowColor(layer) } : {}),
+                  })
+                }
+              />
+              {layer.stylePreset === 'lineHighlight' && (
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-[#8E8E93]">Opacidade</span>
+                      <span className="font-ui-mono text-[#E4E4E7]">
+                        {Math.round(backgroundOpacity * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="Opacidade do fundo"
+                      min={0.1}
+                      max={1}
+                      step={0.02}
+                      value={backgroundOpacity}
+                      onPointerDown={() => onRecordSnapshot(doc)}
+                      onChange={(e) =>
+                        onUpdate({ backgroundOpacity: Number(e.target.value) }, false)
+                      }
+                      className="studio-slider"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-[#8E8E93]">Cantos</span>
+                      <span className="font-ui-mono text-[#E4E4E7]">
+                        {Math.round(backgroundRadius)}px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="Arredondamento do fundo"
+                      min={0}
+                      max={MAX_LINE_HIGHLIGHT_RADIUS}
+                      step={1}
+                      value={backgroundRadius}
+                      onPointerDown={() => onRecordSnapshot(doc)}
+                      onChange={(e) =>
+                        onUpdate({ backgroundRadius: Number(e.target.value) }, false)
+                      }
+                      className="studio-slider"
+                    />
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
 

@@ -705,6 +705,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     DESTAQUE NEON
                                   </span>
                                 )}
+                                {preset.id === 'lineHighlight' && (
+                                  <div
+                                    className="flex flex-col items-center gap-[2px] text-[11px] font-bold leading-none text-[#09090B]"
+                                    style={{ fontFamily: '"Inter", sans-serif' }}
+                                  >
+                                    <span className="bg-white px-2 py-[3px]">
+                                      Destaque por
+                                    </span>
+                                    <span className="bg-white px-2 py-[3px]">
+                                      linha
+                                    </span>
+                                  </div>
+                                )}
                               </div>
                             </div>
                             <div className="flex items-center justify-between gap-2 px-3 py-2.5">

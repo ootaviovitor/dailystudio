@@ -176,6 +176,25 @@ export const TEXT_STYLE_PRESETS: {
       lineHeight: 1.05,
     },
   },
+  {
+    id: 'lineHighlight',
+    name: 'Destaque por linha',
+    description: 'Fundo individual em cada linha',
+    defaults: {
+      text: 'Destaque individual\nem cada linha',
+      fontFamily: 'Inter',
+      fontSize: 50,
+      fontWeight: 700,
+      color: '#09090B',
+      backgroundColor: '#FFFFFF',
+      backgroundOpacity: 1,
+      backgroundRadius: 0,
+      stylePreset: 'lineHighlight',
+      textAlign: 'center',
+      width: 780,
+      lineHeight: 1.5,
+    },
+  },
 ];
 
 export function createId(prefix: string): string {
@@ -203,6 +222,8 @@ export function createTextLayer(preset: TextStylePreset = 'clean', offsetIndex =
     textAlign: d.textAlign ?? 'center',
     color: d.color ?? '#FFFFFF',
     backgroundColor: preset === 'neon' ? '#18181B' : d.backgroundColor ?? '#F4F4F5',
+    ...(d.backgroundOpacity !== undefined ? { backgroundOpacity: d.backgroundOpacity } : {}),
+    ...(d.backgroundRadius !== undefined ? { backgroundRadius: d.backgroundRadius } : {}),
     glowColor: preset === 'neon' ? d.backgroundColor : undefined,
     stylePreset: preset,
     lineHeight: d.lineHeight ?? 1.2,

@@ -13,8 +13,10 @@ const layer = z.discriminatedUnion('type', [
     fontFamily: z.enum(['Inter', 'Montserrat', 'Playfair Display', 'Caveat', 'Space Mono', 'Bebas Neue']),
     fontSize: z.number(), scale: z.number().optional(), fontWeight: z.union([z.literal(400), z.literal(600), z.literal(700)]),
     width: z.number(), textAlign: z.enum(['left', 'center', 'right']), color: z.string(),
-    backgroundColor: z.string(), backgroundEnabled: z.boolean().optional(), glowColor: z.string().optional(),
-    stylePreset: z.enum(['clean', 'solid', 'glass', 'neon']), lineHeight: z.number(),
+    backgroundColor: z.string(), backgroundEnabled: z.boolean().optional(),
+    backgroundOpacity: z.number().min(0).max(1).optional(), backgroundRadius: z.number().min(0).max(64).optional(),
+    glowColor: z.string().optional(),
+    stylePreset: z.enum(['clean', 'solid', 'glass', 'neon', 'lineHighlight']), lineHeight: z.number(),
   }),
   baseLayer.extend({
     type: z.literal('widget'), widgetType: z.enum(['clock', 'check', 'mention', 'taskList', 'focusDays']), scale: z.number(),

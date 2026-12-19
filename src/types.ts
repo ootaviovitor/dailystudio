@@ -18,7 +18,7 @@ export type FontFamilyName =
   | 'Space Mono'
   | 'Bebas Neue';
 
-export type TextStylePreset = 'clean' | 'solid' | 'glass' | 'neon';
+export type TextStylePreset = 'clean' | 'solid' | 'glass' | 'neon' | 'lineHighlight';
 
 export type TextAlignment = 'left' | 'center' | 'right';
 
@@ -69,6 +69,8 @@ export interface TextLayer extends BaseLayer {
   color: string;
   backgroundColor: string;
   backgroundEnabled?: boolean;
+  backgroundOpacity?: number;
+  backgroundRadius?: number;
   glowColor?: string;
   stylePreset: TextStylePreset;
   lineHeight: number;

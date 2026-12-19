@@ -3,10 +3,18 @@ import { TextLayer } from '../types';
 import {
   getLayerLayoutWidth,
   getLayerScale,
+  getTextBackgroundOpacity,
+  getTextBackgroundRadius,
   getTextGlowColor,
   getTextPadding,
   hasTextBackground,
 } from '../utils/layerGeometry';
+import {
+  buildLineHighlightPath,
+  getLineHighlightGap,
+  mergeLineFragments,
+  type MeasuredLineBox,
+} from '../utils/lineHighlightPath';
 import { InlineText } from './InlineText';
 
 function roundedRect(left: number, top: number, right: number, bottom: number, radius: number) {
@@ -19,51 +27,106 @@ function roundedRect(left: number, top: number, right: number, bottom: number, r
   ].join(' ');
 }
 
-function getBackgroundPath(
+interface BackgroundGeometry {
+  path: string;
+  width: number;
+  height: number;
+}
+
+function measureBackgroundGeometry(
   box: HTMLDivElement,
   text: HTMLDivElement,
-  scale: number,
+  fallbackScale: number,
   rotated: boolean,
   paddingX: number,
   paddingY: number,
   fontSize: number,
-) {
+  isLineHighlight: boolean,
+  radius: number,
+): BackgroundGeometry {
   const layer = rotated ? box.closest<HTMLElement>('[data-layer-id]') : null;
   const transform = layer?.style.transform ?? '';
-  const lines: { left: number; right: number; top: number; bottom: number }[] = [];
-  const lineHeight = parseFloat(getComputedStyle(text).lineHeight);
+  const fragments: MeasuredLineBox[] = [];
+  const lineHeight = parseFloat(getComputedStyle(text).lineHeight) || fontSize * 1.25;
+  let width = box.offsetWidth;
+  let height = box.offsetHeight;
+
   try {
     // Take the line boxes from the live layout. Neutralizing rotation only
     // during this read keeps them axis-aligned without changing line breaks.
     if (layer) layer.style.transform = 'none';
     const origin = box.getBoundingClientRect();
+    const scaleX = width > 0 && origin.width > 0 ? origin.width / width : fallbackScale;
+    const scaleY = height > 0 && origin.height > 0 ? origin.height / height : scaleX;
+    width = width || (scaleX > 0 ? origin.width / scaleX : 0);
+    height = height || (scaleY > 0 ? origin.height / scaleY : 0);
+
     const range = document.createRange();
-    range.selectNodeContents(text);
-    for (const rect of range.getClientRects()) {
-      if (!rect.width) continue;
-      const left = (rect.left - origin.left) / scale;
-      const right = (rect.right - origin.left) / scale;
-      const top = (rect.top - origin.top) / scale;
-      const bottom = (rect.bottom - origin.top) / scale;
-      // Bidirectional runs on one line can produce multiple fragments.
-      const line = lines.find((line) => Math.abs(line.top - top) < 1);
-      if (line) {
-        line.left = Math.min(line.left, left);
-        line.right = Math.max(line.right, right);
-        line.bottom = Math.max(line.bottom, bottom);
-      } else {
-        lines.push({ left, right, top, bottom });
+    if (isLineHighlight) {
+      // Measure visible non-whitespace runs so soft-wrapped trailing spaces do not
+      // inflate a line's right edge while preserving multi-node / rich-text support.
+      const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node) {
+        const value = node.nodeValue ?? '';
+        const matches = value.matchAll(/[^\s\u200B]+/g);
+        for (const match of matches) {
+          const start = match.index ?? 0;
+          range.setStart(node, start);
+          range.setEnd(node, start + match[0].length);
+          for (const rect of range.getClientRects()) {
+            if (!rect.width) continue;
+            fragments.push({
+              left: (rect.left - origin.left) / scaleX,
+              right: (rect.right - origin.left) / scaleX,
+              top: (rect.top - origin.top) / scaleY,
+              bottom: (rect.bottom - origin.top) / scaleY,
+            });
+          }
+        }
+        node = walker.nextNode();
+      }
+    } else {
+      range.selectNodeContents(text);
+      for (const rect of range.getClientRects()) {
+        if (!rect.width) continue;
+        fragments.push({
+          left: (rect.left - origin.left) / scaleX,
+          right: (rect.right - origin.left) / scaleX,
+          top: (rect.top - origin.top) / scaleY,
+          bottom: (rect.bottom - origin.top) / scaleY,
+        });
       }
     }
   } finally {
     if (layer) layer.style.transform = transform;
   }
 
-  return lines.map(({ left, right, top, bottom }) => {
+  const lines = mergeLineFragments(fragments, lineHeight);
+  if (!lines.length) {
+    return { path: '', width, height };
+  }
+
+  if (isLineHighlight) {
+    return {
+      path: buildLineHighlightPath(lines, {
+        paddingX,
+        lineHeight,
+        lineGap: getLineHighlightGap(fontSize),
+        radius,
+      }),
+      width,
+      height,
+    };
+  }
+
+  const path = lines.map(({ left, right, top, bottom }) => {
     const centerY = (top + bottom) / 2;
     const halfHeight = Math.max(lineHeight, bottom - top) / 2 + paddingY / 2;
     return roundedRect(left - paddingX, centerY - halfHeight, right + paddingX, centerY + halfHeight, fontSize * 0.24);
   }).join(' ');
+
+  return { path, width, height };
 }
 
 export function TextLayerContent({ layer, canvasScale, isEditing, onChange, onFinishEdit }: {
@@ -75,11 +138,14 @@ export function TextLayerContent({ layer, canvasScale, isEditing, onChange, onFi
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
-  const [path, setPath] = useState('');
+  const [geometry, setGeometry] = useState<BackgroundGeometry>({ path: '', width: 0, height: 0 });
   const showBackground = hasTextBackground(layer);
   const { x: paddingX, y: paddingY } = getTextPadding(layer);
   const isNeon = layer.stylePreset === 'neon';
   const isGlass = layer.stylePreset === 'glass';
+  const isLineHighlight = layer.stylePreset === 'lineHighlight';
+  const backgroundOpacity = getTextBackgroundOpacity(layer);
+  const backgroundRadius = getTextBackgroundRadius(layer);
   const glow = getTextGlowColor(layer);
   const scale = canvasScale * getLayerScale(layer);
   const rotated = layer.rotation !== 0;
@@ -88,7 +154,20 @@ export function TextLayerContent({ layer, canvasScale, isEditing, onChange, onFi
     const box = boxRef.current;
     const text = textRef.current;
     if (!showBackground || !box || !text) return;
-    const measure = () => setPath(getBackgroundPath(box, text, scale, rotated, paddingX, paddingY, layer.fontSize));
+    const measure = () =>
+      setGeometry(
+        measureBackgroundGeometry(
+          box,
+          text,
+          scale,
+          rotated,
+          paddingX,
+          paddingY,
+          layer.fontSize,
+          isLineHighlight,
+          backgroundRadius,
+        ),
+      );
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(text);
@@ -97,8 +176,26 @@ export function TextLayerContent({ layer, canvasScale, isEditing, onChange, onFi
       observer.disconnect();
       document.fonts.removeEventListener('loadingdone', measure);
     };
-  }, [showBackground, scale, rotated, paddingX, paddingY, layer.fontSize, layer.text,
-    layer.fontFamily, layer.fontWeight, layer.lineHeight, layer.textAlign, layer.width, layer.manualWidth, isNeon]);
+  }, [
+    showBackground,
+    scale,
+    rotated,
+    paddingX,
+    paddingY,
+    layer.fontSize,
+    layer.text,
+    layer.fontFamily,
+    layer.fontWeight,
+    layer.lineHeight,
+    layer.textAlign,
+    layer.width,
+    layer.manualWidth,
+    layer.stylePreset,
+    isNeon,
+    isLineHighlight,
+    backgroundRadius,
+    isEditing,
+  ]);
 
   return (
     <div ref={boxRef} data-text-layer-content className="relative" style={{
@@ -107,12 +204,28 @@ export function TextLayerContent({ layer, canvasScale, isEditing, onChange, onFi
       fontFamily: `"${layer.fontFamily}", sans-serif`,
       fontSize: layer.fontSize,
     }}>
-      {showBackground && path && (
+      {showBackground && geometry.path && isLineHighlight && geometry.width > 0 && geometry.height > 0 && (
+        <svg
+          aria-hidden="true"
+          data-line-highlight-bg="true"
+          width={geometry.width}
+          height={geometry.height}
+          viewBox={`0 0 ${geometry.width} ${geometry.height}`}
+          className="pointer-events-none absolute top-0 left-0 overflow-visible"
+        >
+          <path
+            d={geometry.path}
+            fill={layer.backgroundColor}
+            fillOpacity={backgroundOpacity}
+          />
+        </svg>
+      )}
+      {showBackground && geometry.path && !isLineHighlight && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
-            clipPath: `path("${path}")`,
+            clipPath: `path("${geometry.path}")`,
             backgroundColor: isGlass
               ? `color-mix(in srgb, ${layer.backgroundColor} 48%, transparent)`
               : layer.backgroundColor,

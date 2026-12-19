@@ -8,6 +8,8 @@ interface InlineTextProps {
   singleLine?: boolean;
   style?: React.CSSProperties;
   textRef?: React.Ref<HTMLDivElement>;
+  /** Extension point for rendering rich/partial inline formatting (e.g. bold runs) while keeping plain-text editing. */
+  renderDisplayText?: (layoutText: string) => React.ReactNode;
 }
 
 export function InlineText({
@@ -20,6 +22,7 @@ export function InlineText({
   singleLine,
   style,
   textRef,
+  renderDisplayText,
 }: InlineTextProps) {
   const visibleText = (isEditing ? text : displayText ?? text) || fallback || '';
   // A final newline occupies a line in a textarea. Keep that line in the layout too.
@@ -34,7 +37,7 @@ export function InlineText({
       ...style,
     }}>
       <div ref={textRef} style={{ visibility: isEditing ? 'hidden' : undefined }} aria-hidden={isEditing || undefined}>
-        {layoutText}
+        {renderDisplayText ? renderDisplayText(layoutText) : layoutText}
       </div>
       {isEditing && (
         <textarea

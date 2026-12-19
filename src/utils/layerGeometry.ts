@@ -1,4 +1,4 @@
-import { CANVAS_WIDTH, Layer, TextLayer } from '../types';
+import { CANVAS_WIDTH, type Layer, type TextLayer } from '../types.ts';
 
 export const MIN_FONT_SIZE = 12;
 export const MAX_FONT_SIZE = 360;
@@ -30,8 +30,23 @@ export function getScaleLimits(layer: Layer) {
     : { min: MIN_WIDGET_SCALE, max: MAX_WIDGET_SCALE };
 }
 
+export const DEFAULT_LINE_HIGHLIGHT_RADIUS = 0;
+export const MAX_LINE_HIGHLIGHT_RADIUS = 32;
+
 export function hasTextBackground(layer: TextLayer) {
-  return layer.backgroundEnabled ?? (layer.stylePreset === 'solid' || layer.stylePreset === 'glass');
+  return layer.backgroundEnabled ?? (
+    layer.stylePreset === 'solid' ||
+    layer.stylePreset === 'glass' ||
+    layer.stylePreset === 'lineHighlight'
+  );
+}
+
+export function getTextBackgroundOpacity(layer: TextLayer) {
+  return clamp(layer.backgroundOpacity ?? 1, 0, 1);
+}
+
+export function getTextBackgroundRadius(layer: TextLayer) {
+  return clamp(layer.backgroundRadius ?? DEFAULT_LINE_HIGHLIGHT_RADIUS, 0, MAX_LINE_HIGHLIGHT_RADIUS);
 }
 
 export function getTextGlowColor(layer: TextLayer) {
@@ -39,6 +54,12 @@ export function getTextGlowColor(layer: TextLayer) {
 }
 
 export function getTextPadding(layer: TextLayer) {
+  if (layer.stylePreset === 'lineHighlight' && hasTextBackground(layer)) {
+    return {
+      x: Math.max(8, Math.round(layer.fontSize * 0.28)),
+      y: Math.max(4, Math.round(layer.fontSize * 0.12)),
+    };
+  }
   if (hasTextBackground(layer)) {
     return { x: layer.fontSize * 0.32, y: layer.fontSize * 0.22 };
   }
