@@ -33,7 +33,12 @@ interface HistoryState {
 
 const EMPTY_HISTORY: HistoryState = { past: [], future: [] };
 
-export function useEditorStore(workspace: WorkspaceController, account: string) {
+export function useEditorStore(
+  workspace: WorkspaceController,
+  account: string,
+  projectId: string,
+  initialDocument: DesignProject,
+) {
   const screenKey = `daily-studio-active-screen:${account}`;
   const [requestedScreenId, setRequestedScreenId] = useState(() => {
     try {
@@ -42,13 +47,13 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
       return null;
     }
   });
-  const [project, setProject] = useState(workspace.data.document);
+  const [project, setProject] = useState(initialDocument);
   const currentProject = useRef(project);
   const historyByScreen = useRef(new Map<string, HistoryState>());
   const pendingSaves = useRef(0);
   const saveQueue = useRef(Promise.resolve());
   const [settledSaves, setSettledSaves] = useState(0);
-  const baseRevision = useRef(workspace.data.revision);
+  const baseRevision = useRef(workspace.data.projects[projectId]?.revision ?? 0);
   const unsaved = useRef<{ document: DesignProject; basedOn: DesignProject; revision: number } | undefined>(undefined);
 
   const [selection, setSelection] = useState<string[]>([]);
@@ -71,11 +76,14 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
     }
   }, [activeScreenId, screenKey]);
 
+  const activeProject = workspace.data.projects[projectId];
+  const activeDocument = activeProject?.document;
+  const activeRevision = activeProject?.revision ?? 0;
   useEffect(() => {
-    if (pendingSaves.current || unsaved.current) return;
-    baseRevision.current = workspace.data.revision;
+    if (!activeDocument || pendingSaves.current || unsaved.current) return;
+    baseRevision.current = activeRevision;
     const previous = currentProject.current;
-    const next = workspace.data.document;
+    const next = activeDocument;
     if (sameProject(previous, next)) return;
     for (const screen of previous.screens) {
       const incoming = next.screens.find(({ id }) => id === screen.id);
@@ -90,7 +98,7 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
     }
     currentProject.current = next;
     setProject(next);
-  }, [workspace.data.document, workspace.data.revision, settledSaves, activeScreenId]);
+  }, [activeDocument, activeRevision, settledSaves, activeScreenId]);
 
   const saveDocument = workspace.saveDocument;
   const persist = useCallback((document: DesignProject, basedOn: DesignProject, revision = baseRevision.current) => {
@@ -99,14 +107,14 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
       const base = unsaved.current?.basedOn ?? basedOn;
       const observedRevision = unsaved.current?.revision ?? revision;
       try {
-        const saved = await saveDocument(document, base, observedRevision);
+        const saved = await saveDocument(projectId, document, base, observedRevision);
         unsaved.current = saved ? undefined : { document, basedOn: base, revision: observedRevision };
       } finally {
         pendingSaves.current--;
         if (!pendingSaves.current) setSettledSaves((count) => count + 1);
       }
     });
-  }, [saveDocument]);
+  }, [projectId, saveDocument]);
 
   const updateProject = useCallback((update: (project: DesignProject) => DesignProject) => {
     const previous = currentProject.current;

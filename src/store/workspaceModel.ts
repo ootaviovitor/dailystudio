@@ -71,6 +71,7 @@ const screensSchema = z.array(screenSchema).min(1)
   .refine((screens) => new Set(screens.map((screen) => screen.id)).size === screens.length);
 
 const formatIdSchema = z.enum(PROJECT_FORMAT_IDS);
+const revision = z.number().int().nonnegative();
 
 export const projectSchema = z.object({
   version: z.literal(3),
@@ -172,21 +173,84 @@ export const itemChangeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('template'), id, value: templateSchema.nullable() }),
 ]).refine((change) => !change.value || change.id === change.value.id);
 
-const revision = z.number().int().nonnegative();
+export const projectSummarySchema = z.object({
+  id,
+  name: z.string(),
+  formatId: formatIdSchema,
+  screenCount: z.number().int().nonnegative(),
+  revision,
+  updatedAt: z.number(),
+  archivedAt: z.number().nullable(),
+  mutationId: id.nullable(),
+});
+
+export const projectDraftSchema = z.object({
+  projectId: id,
+  mutationId: id,
+  baseRevision: revision,
+  document: projectSchema,
+}).refine((draft) => draft.document.id === draft.projectId, {
+  message: 'Project id mismatch',
+  path: ['projectId'],
+});
+
+export const projectDeletionSchema = z.object({
+  projectId: id,
+  mutationId: id,
+  baseRevision: revision,
+});
+
+const legacyDraftSchema = z.object({
+  id,
+  baseRevision: revision,
+  document: projectSchema,
+});
+
+export const projectWriteResultSchema = z.object({
+  projectId: id,
+  status: z.enum(['saved', 'conflict', 'deleted']),
+  revision,
+  mutationId: id.nullable(),
+  document: projectSchema.nullable().optional(),
+});
+
 export const syncRequestSchema = z.object({
-  draft: z.object({ id, baseRevision: revision, document: projectSchema }).optional(),
-  items: z.array(itemChangeSchema).max(25),
+  projectId: id.optional(),
+  drafts: z.array(projectDraftSchema).max(25).optional(),
+  deletions: z.array(projectDeletionSchema).max(25).optional(),
+  // Pre-Spec 2 clients send one draft for the legacy project. It is mapped to
+  // legacy-main so it can never silently overwrite a migrated project.
+  draft: legacyDraftSchema.optional(),
+  items: z.array(itemChangeSchema).max(25).default([]),
+}).superRefine((request, context) => {
+  const ids = [
+    ...(request.drafts ?? []).map((draft) => draft.projectId),
+    ...(request.deletions ?? []).map((deletion) => deletion.projectId),
+  ];
+  if (new Set(ids).size !== ids.length) {
+    context.addIssue({ code: 'custom', message: 'Duplicate project in sync request', path: ['drafts'] });
+  }
+  if (request.draft && ((request.drafts?.length ?? 0) > 0 || (request.deletions?.length ?? 0) > 0)) {
+    context.addIssue({ code: 'custom', message: 'Legacy draft cannot be mixed with projects', path: ['draft'] });
+  }
 });
 
 export const snapshotSchema = z.object({
+  projects: z.array(projectSummarySchema).default([]),
   document: readableProjectSchema.nullable(),
+  projectId: id.nullable().optional(),
   revision,
   documentMutation: id.nullable(),
   favorites: z.array(favoriteSchema),
   templates: z.array(templateSchema),
+  results: z.array(projectWriteResultSchema).optional(),
 });
 
 export type ItemChange = z.infer<typeof itemChangeSchema>;
+export type ProjectSummary = z.infer<typeof projectSummarySchema>;
+export type ProjectDraftPayload = z.infer<typeof projectDraftSchema>;
+export type ProjectDeletionPayload = z.infer<typeof projectDeletionSchema>;
+export type ProjectWriteResult = z.infer<typeof projectWriteResultSchema>;
 export type EditorSnapshot = z.infer<typeof snapshotSchema>;
 export type SyncRequest = z.infer<typeof syncRequestSchema>;
 

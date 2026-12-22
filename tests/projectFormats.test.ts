@@ -374,8 +374,10 @@ test('workspace upgrade preserves legacy favorites and templates, defaulting old
     templates: [legacyTemplate as never],
     pending: [{ kind: 'template', id: 'tpl_old', value: legacyTemplate as never }],
   });
-  assert.equal(migrated.document.formatId, 'story');
-  assert.equal(migrated.document.name, 'Antigo');
+  assert.equal(migrated.activeProjectId, 'legacy-main');
+  assert.equal(migrated.projects['legacy-main'].revision, 2);
+  assert.equal(migrated.projects['legacy-main'].document.formatId, 'story');
+  assert.equal(migrated.projects['legacy-main'].document.name, 'Antigo');
   assert.deepEqual(migrated.favorites, [favorite]);
   assert.equal(migrated.templates[0].formatId, 'story');
   const queued = migrated.pending[0];

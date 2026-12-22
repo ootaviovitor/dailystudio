@@ -4,6 +4,7 @@ import { useWorkspace, type WorkspaceController } from './store/useWorkspace';
 import { readMedia, writeMedia } from './store/workspaceData';
 import { AuthScreen, primaryButton } from './auth/AuthScreen';
 import { Topbar } from './components/Topbar';
+import { ProjectsLibrary } from './components/ProjectsLibrary';
 import { ScreenBar } from './components/ScreenBar';
 import { Sidebar } from './components/Sidebar';
 import { CanvasStage } from './components/CanvasStage';
@@ -58,13 +59,53 @@ export default function App(props: AppProps) {
       </AuthScreen>
     );
   }
-  return <WorkspaceEditor {...props} workspace={{ ...workspace, data: workspace.data }} />;
+  return <WorkspaceShell {...props} workspace={{ ...workspace, data: workspace.data }} />;
 }
 
-function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signingOut, signOutError, workspace }: AppProps & {
+function WorkspaceShell({ userId, canSync, offline, ...props }: AppProps & { workspace: WorkspaceController }) {
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const activeProject = props.workspace.activeEntry;
+  const canEdit = Boolean(
+    activeProject
+    && activeProject.document.archivedAt === null
+    && props.workspace.data.activeProjectId === activeProject.document.id
+  );
+  if (!canEdit || libraryOpen) {
+    return (
+      <ProjectsLibrary
+        account={userId}
+        workspace={props.workspace}
+        profile={props.profile}
+        offline={offline}
+        canClose={canEdit && libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        onSignOut={props.onSignOut}
+        signingOut={props.signingOut}
+        signOutError={props.signOutError}
+      />
+    );
+  }
+  return (
+    <WorkspaceEditor
+      key={activeProject!.document.id}
+      userId={userId}
+      canSync={canSync}
+      offline={offline}
+      {...props}
+      onOpenProjects={() => setLibraryOpen(true)}
+    />
+  );
+}
+
+function WorkspaceEditor({
+  userId, profile, offline, canSync, onSignOut, signingOut, signOutError, workspace, onOpenProjects,
+}: AppProps & {
   workspace: WorkspaceController;
+  onOpenProjects: () => void;
 }) {
-  const store = useEditorStore(workspace, userId);
+  const activeEntry = workspace.data.projects[workspace.data.activeProjectId ?? ''];
+  if (!activeEntry) throw new Error('Active project is missing');
+  const store = useEditorStore(workspace, userId, activeEntry.document.id, activeEntry.document);
   const formatId = store.project.formatId;
   const dimensionsLabel = getFormatDimensionsLabel(formatId);
   const artboardRef = useRef<HTMLDivElement>(null);
@@ -442,6 +483,10 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
     setExportState(INITIAL_EXPORT_STATE);
   }, []);
 
+  const activeConflict = activeEntry.conflict;
+  const hasPendingChanges = Boolean(activeEntry.draft) || workspace.data.pendingDeletions.length > 0
+    || workspace.data.pending.length > 0
+    || Object.values(workspace.data.projects).some((entry) => entry.draft && !entry.conflict);
   const syncState = workspace.storageError
     ? { label: 'Falha ao salvar', tone: 'error' as const }
     : workspace.localWrites
@@ -450,12 +495,12 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
         ? { label: 'Offline', tone: 'offline' as const }
         : workspace.syncError
           ? { label: 'Sync pendente', tone: 'warning' as const }
-          : workspace.hasSynced && !workspace.data.draft && !workspace.data.pending.length
+          : workspace.hasSynced && !hasPendingChanges
             ? { label: 'Sincronizado', tone: 'ok' as const }
             : { label: 'Salvo localmente', tone: 'ok' as const };
 
   const hasStatusAlert = Boolean(
-    workspace.storageError || activeMediaError || loadingMedia || missingMedia || workspace.data.conflict
+    workspace.storageError || activeMediaError || loadingMedia || missingMedia || activeConflict
   );
 
   return (
@@ -465,6 +510,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
           projectName={store.project.projectName}
           formatId={formatId}
           onChangeProjectName={store.setProjectName}
+          onOpenProjects={onOpenProjects}
           syncLabel={syncState.label}
           syncTone={syncState.tone}
           canUndo={store.canUndo}
@@ -513,13 +559,13 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
                 </button>
               </>
             )}
-            {workspace.data.conflict && (
+            {activeConflict && (
               <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-amber-200">
-                <span role="status">Há outra edição na sua conta. Seu rascunho está salvo neste navegador.</span>
+                <span role="status">Há outra edição deste projeto na sua conta. Seu rascunho está salvo neste navegador.</span>
                 <button type="button" disabled={!canSync || workspace.choosingVersion} className="font-medium underline underline-offset-4 disabled:opacity-50 cursor-pointer"
-                  onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, false)}>Usar a versão da conta</button>
+                  onClick={() => void workspace.chooseProjectConflict(activeEntry.document.id, activeConflict.revision, false)}>Usar a versão da conta</button>
                 <button type="button" disabled={!canSync || workspace.choosingVersion} className="font-medium underline underline-offset-4 disabled:opacity-50 cursor-pointer"
-                  onClick={() => void workspace.chooseDocument(workspace.data.conflict!.revision, true)}>Usar minha edição</button>
+                  onClick={() => void workspace.chooseProjectConflict(activeEntry.document.id, activeConflict.revision, true)}>Usar minha edição</button>
               </div>
             )}
           </div>

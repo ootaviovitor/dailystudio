@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Download,
   Film,
+  FolderOpen,
   Image as ImageIcon,
   LogOut,
   Redo2,
@@ -11,13 +12,14 @@ import {
   UserRound,
 } from 'lucide-react';
 import type { AccountProfile, ProjectFormatId, ZoomMode } from '../types';
-import { getFormatDimensionsLabel } from '../formats';
+import { getFormat, getFormatDimensionsLabel } from '../formats';
 import { AppLogo } from './AppLogo';
 
 interface TopbarProps {
   projectName: string;
   formatId: ProjectFormatId;
   onChangeProjectName: (name: string) => void;
+  onOpenProjects: () => void;
   syncLabel: string;
   syncTone: 'ok' | 'saving' | 'offline' | 'warning' | 'error';
   canUndo: boolean;
@@ -50,6 +52,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   projectName,
   formatId,
   onChangeProjectName,
+  onOpenProjects,
   syncLabel,
   syncTone,
   canUndo,
@@ -107,6 +110,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   };
 
   const dimensionsLabel = getFormatDimensionsLabel(formatId);
+  const format = getFormat(formatId);
   const currentZoomLabel =
     zoomMode === 'fit'
       ? `${Math.round(effectiveScale * 100)}%`
@@ -149,6 +153,23 @@ export const Topbar: React.FC<TopbarProps> = ({
           aria-label="Nome do projeto"
           className="w-28 truncate rounded-md bg-transparent px-2 py-1 text-xs font-medium text-[#E4E4E7] placeholder-[#8E8E93] border border-transparent hover:bg-[#18181B] focus:border-[#3F3F46] focus:bg-[#18181B] focus:outline-none transition-colors sm:w-40 lg:w-[176px]"
         />
+
+        <span
+          title={`${format.label} · ${format.width}×${format.height}`}
+          className="hidden shrink-0 rounded-full border border-[#27272A] bg-[#18181B] px-2 py-0.5 font-ui-mono text-[10px] text-[#A1A1AA] sm:inline"
+        >
+          {format.aspectLabel}
+        </span>
+
+        <button
+          type="button"
+          onClick={onOpenProjects}
+          title="Abrir biblioteca de projetos"
+          className="studio-press flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#27272A] px-2.5 text-xs font-medium text-[#D4D4D8] hover:bg-[#1E1E22] hover:text-[#FFFFFF] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
+        >
+          <FolderOpen size={13} aria-hidden="true" />
+          <span>Projetos</span>
+        </button>
 
         <span
           role="status"

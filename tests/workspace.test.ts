@@ -7,7 +7,23 @@ import { mergeProjectChanges, queueItem, receiveSnapshot, upgradeWorkspace, type
 import { montageProject, projectFromDocument, snapshotSchema, syncRequestSchema, type EditorSnapshot } from '../src/store/workspaceModel.ts';
 
 function workspace(): WorkspaceData {
-  return { generation: 0, document: projectFromDocument(createInitialDocument()), section: 'favorites', revision: 0, pending: [], favorites: [], templates: [] };
+  const document = projectFromDocument(createInitialDocument());
+  return {
+    generation: 0,
+    section: 'favorites',
+    activeProjectId: document.id,
+    projects: {
+      [document.id]: { document, revision: 0 },
+    },
+    remoteSummaries: {},
+    favorites: [],
+    templates: [],
+    pending: [],
+    pendingDeletions: [],
+    recoveries: [],
+    notices: [],
+    pendingMediaCleanup: [],
+  };
 }
 
 test('the synced project retains independent framing and media references without the files or their names', () => {
@@ -19,41 +35,53 @@ test('the synced project retains independent framing and media references withou
     ...project.screens[0], id: 'screen-2', name: 'Tela 2',
     background: { ...doc.background, localMediaId: 'photo-2', imageSizing: undefined, offsetY: -19, scale: 1.1 },
   });
-  const request = { draft: { id: 'draft', baseRevision: 0, document: project }, items: [] };
+  const request = { drafts: [{ projectId: project.id, mutationId: 'draft', baseRevision: 0, document: project }], items: [] };
   assert.equal(syncRequestSchema.safeParse(request).success, false);
   const synced = montageProject(project);
-  syncRequestSchema.parse({ ...request, draft: { ...request.draft, document: synced } });
+  syncRequestSchema.parse({ ...request, drafts: [{ ...request.drafts[0], document: synced }] });
   assert.deepEqual(synced.screens.map(({ background }) =>
     [background.mediaUrl, background.mediaName, background.localMediaId, background.imageSizing, background.offsetY, background.scale]
   ), [[null, null, 'photo-1', 'fit', 23, 1.4], [null, null, 'photo-2', undefined, -19, 1.1]]);
 });
 
 test('legacy stored projects, drafts and conflicts open on the same screen and legacy writes are rejected', () => {
-  const { document: _project, ...legacyFields } = workspace();
   const document = createInitialDocument();
   document.background = { ...document.background, type: 'video', localMediaId: 'clip', offsetX: -10 };
   document.layers.push(createWidgetLayer('clock'));
   const accountDocument = { ...document, projectName: 'Conta' };
   const migrated = upgradeWorkspace({
-    ...legacyFields, revision: 3, document,
+    generation: 2, section: 'favorites', revision: 3, document,
     draft: { id: 'draft', baseRevision: 2, document },
     conflict: { revision: 3, document: accountDocument },
+    favorites: [], templates: [], pending: [],
   });
-  const remote = snapshotSchema.parse({
-    document: accountDocument, documentMutation: 'server', revision: 3, favorites: [], templates: [],
-  });
-  assert.deepEqual(migrated.conflict?.document, remote.document);
-  assert.deepEqual(migrated.draft, { id: 'draft', baseRevision: 2, document: migrated.document });
-  assert.deepEqual(migrated.document.screens[0], {
+  const project = migrated.projects['legacy-main'];
+  assert.equal(migrated.activeProjectId, 'legacy-main');
+  assert.equal(project.document.id, 'legacy-main');
+  assert.equal(project.document.formatId, 'story');
+  assert.equal(project.revision, 3);
+  assert.equal(project.conflict?.document.name, 'Conta');
+  assert.equal(project.conflict?.revision, 3);
+  assert.deepEqual(project.draft, { id: 'draft', baseRevision: 2, document: project.document });
+  assert.deepEqual(project.document.screens[0], {
     id: 'screen-1', name: 'Tela 1', background: document.background, layers: document.layers,
   });
+  const remote = snapshotSchema.parse({
+    projects: [{
+      id: 'legacy-main', name: 'Conta', formatId: 'story', screenCount: 1, revision: 3,
+      updatedAt: 0, archivedAt: null, mutationId: 'server',
+    }],
+    projectId: 'legacy-main',
+    document: accountDocument, documentMutation: 'server', revision: 3, favorites: [], templates: [],
+  });
+  assert.equal(remote.document?.name, 'Conta');
   assert.equal(syncRequestSchema.safeParse({
     draft: { id: 'draft', baseRevision: 2, document }, items: [],
   }).success, false);
 });
 
 test('an edit from one tab preserves edits and screen order saved by another tab', () => {
-  const { document: base } = workspace();
+  const base = workspace().projects['legacy-main'].document;
   const first = base.screens[0];
   const second = { ...first, id: 'screen-2', name: 'Tela 2' };
   base.screens.push(second);
@@ -65,21 +93,41 @@ test('an edit from one tab preserves edits and screen order saved by another tab
 
 test('a conflict preserves the local document and the browser section', () => {
   const local = workspace();
-  local.document.projectName = 'Local';
-  local.draft = { id: 'local', baseRevision: 0, document: local.document };
-  const remote: EditorSnapshot = {
-    document: { ...local.document, projectName: 'Conta', screens: [...local.document.screens,
-      { ...local.document.screens[0], id: 'screen-2', name: 'Outra tela' }] }, revision: 1, documentMutation: 'remote',
-    favorites: [], templates: [],
+  const project = local.projects['legacy-main'];
+  const localDocument = { ...project.document, name: 'Local', projectName: 'Local' };
+  project.document = localDocument;
+  project.draft = { id: 'local', baseRevision: 0, document: localDocument };
+  const remoteDocument = {
+    ...localDocument,
+    name: 'Conta',
+    projectName: 'Conta',
+    screens: [...localDocument.screens, { ...localDocument.screens[0], id: 'screen-2', name: 'Outra tela' }],
   };
-  const next = receiveSnapshot(local, remote, { items: [] });
-  assert.equal(next.document.projectName, 'Local');
-  assert.equal(next.conflict?.document.projectName, 'Conta');
-  assert.equal(next.conflict?.revision, 1);
-  assert.equal(next.conflict?.document.screens.length, 2);
-  assert.equal(next.document.screens.length, 1);
+  const remote: EditorSnapshot = {
+    projects: [{
+      id: 'legacy-main', name: 'Conta', formatId: 'story', screenCount: 2, revision: 1,
+      updatedAt: remoteDocument.updatedAt, archivedAt: null, mutationId: 'remote',
+    }],
+    projectId: 'legacy-main',
+    document: remoteDocument,
+    revision: 1,
+    documentMutation: 'remote',
+    favorites: [],
+    templates: [],
+    results: [{ projectId: 'legacy-main', status: 'conflict', revision: 1, mutationId: 'remote', document: remoteDocument }],
+  };
+  const next = receiveSnapshot(local, remote, {
+    drafts: [{ projectId: 'legacy-main', mutationId: 'local', baseRevision: 0, document: localDocument }],
+    items: [],
+  });
+  const entry = next.projects['legacy-main'];
+  assert.equal(entry.document.name, 'Local');
+  assert.equal(entry.conflict?.document.name, 'Conta');
+  assert.equal(entry.conflict?.revision, 1);
+  assert.equal(entry.conflict?.document.screens.length, 2);
+  assert.equal(entry.document.screens.length, 1);
   assert.equal(next.section, 'favorites');
-  assert.equal(next.draft?.baseRevision, 0);
+  assert.equal(entry.draft?.baseRevision, 0);
 });
 
 test('a response to an earlier edit advances the base of a newer local draft and preserves queued deletion', () => {
@@ -87,14 +135,31 @@ test('a response to an earlier edit advances the base of a newer local draft and
   const favorite = { id: 'clock', layer: createWidgetLayer('clock') };
   const add = { kind: 'favorite', id: favorite.id, value: favorite } as const;
   const del = { kind: 'favorite', id: favorite.id, value: null } as const;
-  const first = { id: 'first', baseRevision: 0, document: { ...local.document, projectName: 'First' } };
-  local.document = { ...local.document, projectName: 'Second' };
-  local.draft = { id: 'second', baseRevision: 0, document: local.document };
+  const original = local.projects['legacy-main'].document;
+  const firstDocument = { ...original, name: 'First', projectName: 'First' };
+  const secondDocument = { ...original, name: 'Second', projectName: 'Second' };
+  local.projects['legacy-main'] = {
+    document: secondDocument,
+    revision: 0,
+    draft: { id: 'second', baseRevision: 0, document: secondDocument },
+  };
+  const first = { projectId: 'legacy-main', mutationId: 'first', baseRevision: 0, document: firstDocument };
   const next = receiveSnapshot(queueItem(queueItem(local, add), del), {
-    document: first.document, revision: 1, documentMutation: first.id, favorites: [favorite], templates: [],
-  }, { draft: first, items: [add] });
-  assert.equal(next.draft?.baseRevision, 1);
-  assert.equal(next.document.projectName, 'Second');
+    projects: [{
+      id: 'legacy-main', name: 'First', formatId: 'story', screenCount: 1, revision: 1,
+      updatedAt: firstDocument.updatedAt, archivedAt: null, mutationId: first.mutationId,
+    }],
+    projectId: 'legacy-main',
+    document: firstDocument,
+    revision: 1,
+    documentMutation: first.mutationId,
+    favorites: [favorite],
+    templates: [],
+    results: [{ projectId: 'legacy-main', status: 'saved', revision: 1, mutationId: first.mutationId }],
+  }, { drafts: [first], items: [add] });
+  const entry = next.projects['legacy-main'];
+  assert.equal(entry.draft?.baseRevision, 1);
+  assert.equal(entry.document.name, 'Second');
   assert.deepEqual(next.favorites, []);
   assert.deepEqual(next.pending, [del]);
 });
