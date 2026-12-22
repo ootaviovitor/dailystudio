@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackgroundConfig,
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
-  DesignDocument,
+  DesignProject,
   FavoriteLayer,
   Layer,
-  ScreenContent,
   SavedTemplate,
-  StoryProject,
+  ScreenContent,
   StoryScreen,
   TextStylePreset,
   WidgetType,
   ZoomMode,
 } from '../types';
+import { getFormat } from '../formats';
 import {
   createId,
   createInitialDocument,
@@ -21,7 +19,8 @@ import {
   createWidgetLayer,
 } from '../data/presets';
 import { sameProject } from './workspaceData';
-import { montageContent } from './workspaceModel';
+import { montageContent, templateFromScreen } from './workspaceModel';
+import { convertScreenContent } from '../utils/formatConversion';
 import { alignLayerPositions, type Alignment, type LayerBounds } from '../utils/layerAlignment';
 import type { WorkspaceController } from './useWorkspace';
 
@@ -50,7 +49,7 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
   const saveQueue = useRef(Promise.resolve());
   const [settledSaves, setSettledSaves] = useState(0);
   const baseRevision = useRef(workspace.data.revision);
-  const unsaved = useRef<{ document: StoryProject; basedOn: StoryProject; revision: number } | undefined>(undefined);
+  const unsaved = useRef<{ document: DesignProject; basedOn: DesignProject; revision: number } | undefined>(undefined);
 
   const [selection, setSelection] = useState<string[]>([]);
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
@@ -94,7 +93,7 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
   }, [workspace.data.document, workspace.data.revision, settledSaves, activeScreenId]);
 
   const saveDocument = workspace.saveDocument;
-  const persist = useCallback((document: StoryProject, basedOn: StoryProject, revision = baseRevision.current) => {
+  const persist = useCallback((document: DesignProject, basedOn: DesignProject, revision = baseRevision.current) => {
     pendingSaves.current++;
     saveQueue.current = saveQueue.current.then(async () => {
       const base = unsaved.current?.basedOn ?? basedOn;
@@ -109,10 +108,19 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
     });
   }, [saveDocument]);
 
-  const updateProject = useCallback((update: (project: StoryProject) => StoryProject) => {
+  const updateProject = useCallback((update: (project: DesignProject) => DesignProject) => {
     const previous = currentProject.current;
-    const next = update(previous);
-    if (next === previous) return;
+    const updated = update(previous);
+    if (updated === previous) return;
+    const projectName = updated.projectName !== previous.projectName
+      ? updated.projectName
+      : updated.name;
+    const next: DesignProject = {
+      ...updated,
+      name: projectName,
+      projectName,
+      updatedAt: updated.updatedAt === previous.updatedAt ? Date.now() : updated.updatedAt,
+    };
     currentProject.current = next;
     setProject(next);
     persist(next, previous);
@@ -187,7 +195,8 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
 
   const setProjectName = useCallback(
     (projectName: string) => {
-      updateProject((current) => current.projectName === projectName ? current : { ...current, projectName });
+      updateProject((current) => current.projectName === projectName && current.name === projectName
+        ? current : { ...current, name: projectName, projectName });
     },
     [updateProject]
   );
@@ -290,12 +299,14 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
 
   const addTextLayer = useCallback(
     (preset: TextStylePreset = 'clean', position?: { x: number; y: number }) => {
-      const base = createTextLayer(preset, doc.layers.length % 4);
+      const formatId = currentProject.current.formatId;
+      const format = getFormat(formatId);
+      const base = createTextLayer(preset, doc.layers.length % 4, formatId);
       const newLayer = position
         ? {
             ...base,
-            x: Math.round(Math.max(120, Math.min(CANVAS_WIDTH - 120, position.x))),
-            y: Math.round(Math.max(160, Math.min(CANVAS_HEIGHT - 160, position.y))),
+            x: Math.round(Math.max(120, Math.min(format.width - 120, position.x))),
+            y: Math.round(Math.max(160, Math.min(format.height - 160, position.y))),
           }
         : base;
       updateDocument((d) => ({
@@ -310,12 +321,14 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
 
   const addWidgetLayer = useCallback(
     (widgetType: WidgetType, position?: { x: number; y: number }) => {
-      const base = createWidgetLayer(widgetType);
+      const formatId = currentProject.current.formatId;
+      const format = getFormat(formatId);
+      const base = createWidgetLayer(widgetType, formatId);
       const newLayer = position
         ? {
             ...base,
-            x: Math.round(Math.max(140, Math.min(CANVAS_WIDTH - 140, position.x))),
-            y: Math.round(Math.max(180, Math.min(CANVAS_HEIGHT - 180, position.y))),
+            x: Math.round(Math.max(140, Math.min(format.width - 140, position.x))),
+            y: Math.round(Math.max(180, Math.min(format.height - 180, position.y))),
           }
         : base;
       updateDocument((d) => ({
@@ -359,11 +372,12 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
     (id: string) => {
       const source = doc.layers.find((l) => l.id === id);
       if (!source) return;
+      const format = getFormat(currentProject.current.formatId);
       const cloned = JSON.parse(JSON.stringify(source)) as Layer;
       cloned.id = createId(cloned.type === 'text' ? 'txt' : 'wdg');
       cloned.name = `${cloned.name} (Cópia)`;
-      cloned.x = Math.min(1020, cloned.x + 32);
-      cloned.y = Math.min(1860, cloned.y + 32);
+      cloned.x = Math.min(format.width - 60, cloned.x + 32);
+      cloned.y = Math.min(format.height - 60, cloned.y + 32);
       cloned.locked = false;
 
       updateDocument((d) => {
@@ -445,14 +459,13 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
   );
 
   const applyTemplate = useCallback(
-    (templateDoc: DesignDocument) => {
-      const cloned = structuredClone(templateDoc);
-      // Regenerate layer IDs to keep React keys crisp
-      cloned.layers = cloned.layers.map((l) => ({
-        ...l,
-        id: createId(l.type === 'text' ? 'txt' : 'wdg'),
-      }));
-      updateDocument(() => cloned, true);
+    (template: SavedTemplate) => {
+      const targetFormatId = currentProject.current.formatId;
+      const sourceFormatId = template.formatId ?? 'story';
+      const converted = convertScreenContent(template.document, sourceFormatId, targetFormatId, {
+        idFactory: createId,
+      });
+      updateDocument(() => converted, true);
       setSelectedLayerId(null);
       setEditingLayerId(null);
     },
@@ -460,19 +473,8 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
   );
 
   const saveCurrentAsTemplate = useCallback(
-    (name: string) => {
-      const cleanName = name.trim() || doc.name;
-      const cloned: DesignDocument = { ...montageContent(doc), projectName: doc.name };
-      const newTemplate: SavedTemplate = {
-        id: createId('tpl'),
-        name: cleanName,
-        subtitle: `${cloned.layers.length} camadas`,
-        document: cloned,
-        createdAt: Date.now(),
-      };
-      return workspace.saveTemplate(newTemplate);
-    },
-    [doc, workspace.saveTemplate]
+    (name: string) => workspace.saveTemplate(templateFromScreen(doc, project.formatId, name)),
+    [doc, project.formatId, workspace.saveTemplate]
   );
 
   const saveFavorite = (layer: Layer) => workspace.saveFavorite({
@@ -480,11 +482,12 @@ export function useEditorStore(workspace: WorkspaceController, account: string) 
   });
 
   const insertFavorite = (favorite: FavoriteLayer, position?: { x: number; y: number }) => {
+    const format = getFormat(currentProject.current.formatId);
     const layer = {
       ...structuredClone(favorite.layer),
       id: createId(favorite.layer.type === 'text' ? 'txt' : 'wdg'),
-      x: position ? Math.round(Math.max(120, Math.min(CANVAS_WIDTH - 120, position.x))) : CANVAS_WIDTH / 2,
-      y: position ? Math.round(Math.max(160, Math.min(CANVAS_HEIGHT - 160, position.y))) : CANVAS_HEIGHT / 2,
+      x: position ? Math.round(Math.max(120, Math.min(format.width - 120, position.x))) : format.width / 2,
+      y: position ? Math.round(Math.max(160, Math.min(format.height - 160, position.y))) : format.height / 2,
       visible: true,
       locked: false,
     };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FavoriteLayer, SavedTemplate, SidebarTab, StoryProject } from '../types';
+import type { DesignProject, FavoriteLayer, SavedTemplate, SidebarTab } from '../types';
 import { montageProject, snapshotSchema } from './workspaceModel';
 import {
   loadWorkspace, mergeProjectChanges, queueItem, queueTemplate, readWorkspace, receiveSnapshot, sameProject,
@@ -66,7 +66,7 @@ export function useWorkspace(account: string, canSync: boolean) {
   const changeSection = useCallback((section: SidebarTab) =>
     commit((previous) => ({ ...previous, section })), [commit]);
 
-  const saveDocument = useCallback((document: StoryProject, basedOn: StoryProject, observedRevision: number) => commit((previous) => {
+  const saveDocument = useCallback((document: DesignProject, basedOn: DesignProject, observedRevision: number) => commit((previous) => {
     const base = montageProject(basedOn);
     const edited = montageProject(document);
     const diverged = !previous.draft && observedRevision !== previous.revision && !sameProject(previous.document, base);

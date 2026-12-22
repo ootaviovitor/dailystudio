@@ -1,11 +1,15 @@
-import { CANVAS_WIDTH, type Layer, type TextLayer } from '../types.ts';
+import { getFormat, type ProjectFormatId } from '../formats.ts';
+import type { Layer, TextLayer } from '../types.ts';
 
 export const MIN_FONT_SIZE = 12;
 export const MAX_FONT_SIZE = 360;
 export const MIN_WIDGET_SCALE = 0.25;
 export const MAX_WIDGET_SCALE = 4;
-export const MAX_LAYER_WIDTH = CANVAS_WIDTH * 2;
 export const MIN_RETRO_CLOCK_WIDTH = 326;
+
+export function getMaxLayerWidth(formatId: ProjectFormatId = 'story') {
+  return getFormat(formatId).width * 2;
+}
 
 export function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -87,13 +91,14 @@ export function getClockContentMinWidth(layerElement: Element) {
     + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
 }
 
-export function getLayerLayoutWidth(layer: Layer) {
+export function getLayerLayoutWidth(layer: Layer, formatId: ProjectFormatId = 'story') {
   const min = getMinLayerWidth(layer);
+  const maxLayerWidth = getMaxLayerWidth(formatId);
   const manualWidth = keepsWidgetProportions(layer) ? undefined : layer.manualWidth;
   const width = manualWidth !== undefined
-    ? clamp(manualWidth, min, Math.max(min, MAX_LAYER_WIDTH))
+    ? clamp(manualWidth, min, Math.max(min, maxLayerWidth))
     : 'max-content';
-  const wrapLimit = layer.type === 'text' ? layer.width : CANVAS_WIDTH;
+  const wrapLimit = layer.type === 'text' ? layer.width : getFormat(formatId).width;
   return {
     width,
     minWidth: min,

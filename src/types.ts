@@ -1,5 +1,11 @@
-export const CANVAS_WIDTH = 1080;
-export const CANVAS_HEIGHT = 1920;
+import { PROJECT_FORMATS, type ProjectFormatId } from './formats.ts';
+
+export type { ProjectFormatId } from './formats.ts';
+
+// Legacy aliases for the story format during the transition. New code must read
+// the active project format via getFormat(formatId).
+export const CANVAS_WIDTH = PROJECT_FORMATS.story.width;
+export const CANVAS_HEIGHT = PROJECT_FORMATS.story.height;
 
 export type SidebarTab = 'media' | 'text' | 'widgets' | 'templates' | 'favorites';
 
@@ -48,8 +54,8 @@ export interface BackgroundConfig {
 export interface BaseLayer {
   id: string;
   name: string;
-  x: number; // Logical center X on 1080px canvas
-  y: number; // Logical center Y on 1920px canvas
+  x: number; // Logical center X in canvas coordinates
+  y: number; // Logical center Y in canvas coordinates
   rotation: number; // degrees
   opacity: number; // 0.1 to 1
   visible: boolean;
@@ -154,6 +160,21 @@ export interface StoryScreen extends ScreenContent {
   name: string;
 }
 
+export interface DesignProject {
+  version: 3;
+  id: string;
+  name: string;
+  // Kept as the internal name during the transition; every read, write and
+  // merge keeps name and projectName equal so the legacy field never diverges.
+  projectName: string;
+  formatId: ProjectFormatId;
+  screens: StoryScreen[];
+  createdAt: number;
+  updatedAt: number;
+  archivedAt: number | null;
+}
+
+/** Legacy v2 project shape, accepted on read and normalized to version 3. */
 export interface StoryProject {
   version: 2;
   projectName: string;
@@ -165,6 +186,7 @@ export interface SavedTemplate {
   name: string;
   subtitle: string;
   builtIn?: boolean;
+  formatId: ProjectFormatId;
   document: DesignDocument;
   createdAt: number;
 }

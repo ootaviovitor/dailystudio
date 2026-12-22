@@ -10,16 +10,16 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
   ScreenContent,
   Layer,
   LayerWidth,
+  ProjectFormatId,
   ZoomMode,
 } from '../types';
+import { getFormat } from '../formats';
 import {
-  clamp, getClockContentMinWidth, getLayerScale, getMinLayerWidth, getScaleLimits,
-  keepsWidgetProportions, MAX_LAYER_WIDTH, rotatePoint,
+  clamp, getClockContentMinWidth, getLayerScale, getMaxLayerWidth, getMinLayerWidth, getScaleLimits,
+  keepsWidgetProportions, rotatePoint,
 } from '../utils/layerGeometry';
 import { getLayerBounds, measureLayerBounds, snapLayerPosition, snapResizeValue, type LayerBounds } from '../utils/layerAlignment';
 import type { BackgroundRect, FramingGesture, MediaSize } from '../utils/backgroundFraming';
@@ -33,6 +33,7 @@ import {
 
 interface CanvasStageProps {
   doc: ScreenContent;
+  formatId: ProjectFormatId;
   selectedLayerId: string | null;
   selectedLayerIds: string[];
   editingLayerId: string | null;
@@ -104,7 +105,12 @@ function resizeCursor(handle: ResizeHandle, rotation: number) {
   return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][index];
 }
 
-function getResizePatch(active: Extract<ActiveInteraction, { mode: 'resize' }>, dx: number, dy: number) {
+function getResizePatch(
+  active: Extract<ActiveInteraction, { mode: 'resize' }>,
+  dx: number,
+  dy: number,
+  maxLayerWidth: number,
+) {
   const { handle, width, height, layer, reflowsWidth, measureHeight, targets } = active;
   const local = rotatePoint(dx, dy, -layer.rotation);
   const scale = getLayerScale(layer);
@@ -113,7 +119,7 @@ function getResizePatch(active: Extract<ActiveInteraction, { mode: 'resize' }>, 
   const handleLengthSquared = vectorX ** 2 + vectorY ** 2;
   const ratio = 1 + (local.x * vectorX + local.y * vectorY) / handleLengthSquared;
   const proposed = reflowsWidth ? (width + local.x * handle.x) / scale : Math.round(scale * ratio * 10000) / 10000;
-  const limits = reflowsWidth ? { min: active.minWidth, max: MAX_LAYER_WIDTH } : getScaleLimits(layer);
+  const limits = reflowsWidth ? { min: active.minWidth, max: maxLayerWidth } : getScaleLimits(layer);
   const pixelsPerValue = reflowsWidth ? scale : Math.sqrt(handleLengthSquared) / scale;
   const measuredHeight = measureHeight?.(clamp(proposed, limits.min, limits.max)) ?? height;
 
@@ -242,6 +248,7 @@ function BackgroundMoveSurface({ offsetX, offsetY, onBeginGesture }: BackgroundM
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   doc,
+  formatId,
   selectedLayerId,
   selectedLayerIds,
   editingLayerId,
@@ -280,6 +287,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
+  const format = getFormat(formatId);
+  const canvasWidth = format.width;
+  const canvasHeight = format.height;
+  const maxLayerWidth = getMaxLayerWidth(formatId);
   const hasVideo = doc.background.type === 'video' && Boolean(doc.background.mediaUrl);
   const mediaStyle: React.CSSProperties = backgroundRect ?? { visibility: 'hidden' };
   const scale = zoomMode === 'fit' ? fitScale : zoomMode;
@@ -324,7 +335,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       const horizontalReserve = 64;
       const availW = Math.max(200, rect.width - horizontalReserve);
       const availH = Math.max(240, rect.height - verticalReserve);
-      const computed = Math.min(availW / CANVAS_WIDTH, availH / CANVAS_HEIGHT, 1);
+      const computed = Math.min(availW / canvasWidth, availH / canvasHeight, 1);
       setFitScale(Math.max(0.18, Number(computed.toFixed(4))));
     };
 
@@ -332,7 +343,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     const observer = new ResizeObserver(recompute);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [hasVideo]);
+  }, [hasVideo, canvasWidth, canvasHeight]);
 
   // Sync video element when mediaUrl changes
   useEffect(() => {
@@ -378,6 +389,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         const { x, y, guideX, guideY } = snapLayerPosition(
           Math.round(active.startLayerX + dx), Math.round(active.startLayerY + dy), active.bounds, active.targets,
+          formatId,
         );
         setSnapGuideX(guideX);
         setSnapGuideY(guideY);
@@ -389,7 +401,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         const dx = e.clientX - active.startPointerX;
         const dy = e.clientY - active.startPointerY;
         if (!active.hasMutated && Math.hypot(dx, dy) < 2) return;
-        const { value, patch, guideX, guideY } = getResizePatch(active, dx / scale, dy / scale);
+        const { value, patch, guideX, guideY } = getResizePatch(active, dx / scale, dy / scale, maxLayerWidth);
         setSnapGuideX(guideX);
         setSnapGuideY(guideY);
         if (Math.abs(value - active.lastValue) < 0.00001) return;
@@ -442,7 +454,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
     };
-  }, [artboardRef, scale, onUpdateLayer, onRecordSnapshot]);
+  }, [artboardRef, scale, formatId, maxLayerWidth, onUpdateLayer, onRecordSnapshot]);
 
   const startDrag = (e: React.PointerEvent, layer: Layer) => {
     if (e.button !== 0 || interactionRef.current) return;
@@ -577,10 +589,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const getArtboardDropPoint = (clientX: number, clientY: number) => {
     const rect = artboardRef.current?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height) {
-      return { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 };
+      return { x: canvasWidth / 2, y: canvasHeight / 2 };
     }
-    const x = clamp(((clientX - rect.left) / rect.width) * CANVAS_WIDTH, 120, CANVAS_WIDTH - 120);
-    const y = clamp(((clientY - rect.top) / rect.height) * CANVAS_HEIGHT, 160, CANVAS_HEIGHT - 160);
+    const x = clamp(((clientX - rect.left) / rect.width) * canvasWidth, 120, canvasWidth - 120);
+    const y = clamp(((clientY - rect.top) / rect.height) * canvasHeight, 160, canvasHeight - 160);
     return { x: Math.round(x), y: Math.round(y) };
   };
 
@@ -653,17 +665,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               : 'ring-1 ring-white/10'
         }`}
         style={{
-          width: `${CANVAS_WIDTH * scale}px`,
-          height: `${CANVAS_HEIGHT * scale}px`,
+          width: `${canvasWidth * scale}px`,
+          height: `${canvasHeight * scale}px`,
         }}
       >
-        {/* Logical 1080×1920 Artboard */}
+        {/* Logical project artboard */}
         <div
           ref={artboardRef}
           className="relative overflow-hidden"
           style={{
-            width: `${CANVAS_WIDTH}px`,
-            height: `${CANVAS_HEIGHT}px`,
+            width: `${canvasWidth}px`,
+            height: `${canvasHeight}px`,
             transform: `scale(${scale})`,
             transformOrigin: 'top left',
             ...backgroundStyle,
@@ -679,14 +691,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <img
                 key={doc.background.mediaUrl}
                 src={doc.background.mediaUrl}
-                alt={doc.background.mediaName || 'Fundo do story'}
+                alt={doc.background.mediaName || 'Fundo da tela'}
                 crossOrigin="anonymous"
                 referrerPolicy="no-referrer"
                 className="absolute max-w-none"
                 style={mediaStyle}
                 onLoad={({ currentTarget }) => onBackgroundMediaSize({
-                  width: currentTarget.naturalWidth || CANVAS_WIDTH,
-                  height: currentTarget.naturalHeight || CANVAS_HEIGHT,
+                  width: currentTarget.naturalWidth || canvasWidth,
+                  height: currentTarget.naturalHeight || canvasHeight,
                 })}
               />
             )}
@@ -765,6 +777,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   {layer.type === 'text' ? (
                     <TextLayerContent
                       layer={layer}
+                      formatId={formatId}
                       canvasScale={scale}
                       isEditing={isEditing}
                       onChange={(text) => {
@@ -779,6 +792,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   ) : (
                     <WidgetRenderer
                       layer={layer}
+                      formatId={formatId}
                       isEditing={isEditing}
                       onUpdateWidgetData={(patch) => onUpdateLayer(layer.id, patch, true)}
                       onFinishEdit={() => onStartEditing(null)}
@@ -949,8 +963,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             </div>
           )}
 
-          {/* Safe Area Viewfinder Overlay (Non-exportable, smoothly glides on toggle) */}
-          {!isExporting && (
+          {/* Safe Area Viewfinder Overlay (Non-exportable, story format only) */}
+          {!isExporting && formatId === 'story' && (
             <div
               data-export-ignore="true"
               aria-hidden={!showSafeArea}

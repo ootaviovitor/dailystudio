@@ -1,6 +1,9 @@
 import { z } from 'zod';
-import { FOCUS_SCENE_PHOTOS } from '../data/presets.ts';
-import type { DesignDocument, SavedTemplate, ScreenContent, StoryProject } from '../types.ts';
+import { createId, FOCUS_SCENE_PHOTOS } from '../data/presets.ts';
+import { PROJECT_FORMAT_IDS, type ProjectFormatId } from '../formats.ts';
+import type {
+  DesignDocument, DesignProject, SavedTemplate, ScreenContent, StoryScreen,
+} from '../types.ts';
 
 const id = z.string().regex(/^[\w-]{1,128}$/);
 const baseLayer = z.object({
@@ -62,26 +65,106 @@ const contentSchema = z.object({
 
 export const documentSchema = contentSchema.extend({ projectName: z.string() });
 
+const screenSchema = contentSchema.extend({ id, name: z.string().trim().min(1) });
+
+const screensSchema = z.array(screenSchema).min(1)
+  .refine((screens) => new Set(screens.map((screen) => screen.id)).size === screens.length);
+
+const formatIdSchema = z.enum(PROJECT_FORMAT_IDS);
+
 export const projectSchema = z.object({
-  version: z.literal(2),
-  projectName: z.string(),
-  screens: z.array(contentSchema.extend({ id, name: z.string().trim().min(1) })).min(1)
-    .refine((screens) => new Set(screens.map((screen) => screen.id)).size === screens.length),
+  version: z.literal(3),
+  id,
+  name: z.string().optional(),
+  projectName: z.string().optional(),
+  formatId: formatIdSchema,
+  screens: screensSchema,
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  archivedAt: z.number().nullable(),
+}).refine((project) => project.name !== undefined || project.projectName !== undefined, {
+  message: 'Project name is required',
+  path: ['name'],
+}).transform((project): DesignProject => {
+  // The legacy field wins when both are present so in-place mutations and old
+  // clients stay coherent; the normalized project always exposes both equal.
+  const projectName = project.projectName ?? project.name!;
+  return {
+    version: 3,
+    id: project.id,
+    name: projectName,
+    projectName,
+    formatId: project.formatId,
+    screens: project.screens,
+    createdAt: project.createdAt,
+    updatedAt: project.updatedAt,
+    archivedAt: project.archivedAt,
+  };
 });
 
-export function projectFromDocument(document: DesignDocument): StoryProject {
+const legacyProjectSchema = z.object({
+  version: z.literal(2),
+  projectName: z.string(),
+  screens: screensSchema,
+}).transform((project): DesignProject => ({
+  version: 3,
+  id: 'legacy-main',
+  name: project.projectName,
+  projectName: project.projectName,
+  formatId: 'story',
+  screens: project.screens,
+  createdAt: 0,
+  updatedAt: 0,
+  archivedAt: null,
+}));
+
+export function projectFromDocument(document: DesignDocument): DesignProject {
   const { projectName, background, layers } = document;
-  return { version: 2, projectName, screens: [{ id: 'screen-1', name: 'Tela 1', background, layers }] };
+  return {
+    version: 3,
+    id: 'legacy-main',
+    name: projectName,
+    projectName,
+    formatId: 'story',
+    screens: [{ id: 'screen-1', name: 'Tela 1', background, layers }],
+    createdAt: 0,
+    updatedAt: 0,
+    archivedAt: null,
+  };
 }
 
-const readableProjectSchema = z.union([
+export const readableProjectSchema = z.union([
   projectSchema,
+  legacyProjectSchema,
   documentSchema.strict().transform(projectFromDocument),
 ]);
 
+export function normalizeProject(value: unknown): DesignProject {
+  return readableProjectSchema.parse(value);
+}
+
 export const templateSchema = z.object({
-  id, name: z.string(), subtitle: z.string(), createdAt: z.number(), document: documentSchema,
+  id, name: z.string(), subtitle: z.string(), createdAt: z.number(),
+  formatId: formatIdSchema.default('story'),
+  document: documentSchema,
 });
+export function templateFromScreen(
+  screen: StoryScreen,
+  formatId: ProjectFormatId,
+  name: string,
+  options: { id?: string; createdAt?: number } = {},
+): SavedTemplate {
+  const document = montageDocument({ ...montageContent(screen), projectName: screen.name });
+  return templateSchema.parse({
+    id: options.id ?? createId('tpl'),
+    name: name.trim() || screen.name,
+    subtitle: `${document.layers.length} camadas`,
+    formatId,
+    document,
+    createdAt: options.createdAt ?? Date.now(),
+  });
+}
+
 export const favoriteSchema = z.object({ id, layer });
 
 export const itemChangeSchema = z.discriminatedUnion('kind', [
@@ -124,7 +207,7 @@ export function montageDocument(document: DesignDocument): DesignDocument {
   return { ...montageContent(document), projectName: document.projectName };
 }
 
-export function montageProject(project: StoryProject): StoryProject {
+export function montageProject(project: DesignProject): DesignProject {
   return projectSchema.parse({
     ...project,
     screens: project.screens.map((screen) => ({ ...screen, ...montageContent(screen) })),

@@ -3,7 +3,7 @@ import {
   AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical,
   Crosshair, Move, RotateCcw,
 } from 'lucide-react';
-import type { BackgroundConfig } from '../types';
+import type { BackgroundConfig, ProjectFormatId } from '../types';
 import { alignBackground, getFramingLimits, type BackgroundAlignment, type BackgroundGeometry, type FramingGesture, type FramingPatch } from '../utils/backgroundFraming';
 import { clamp } from '../utils/layerGeometry';
 
@@ -21,6 +21,7 @@ const zoomFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1, us
 const actionClass = 'rounded-md px-2 py-1.5 text-[11px] font-medium text-[#E4E4E7] hover:bg-[#222226] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] transition-colors cursor-pointer';
 
 export interface BackgroundFramingActions {
+  formatId: ProjectFormatId;
   geometry: BackgroundGeometry;
   moving: boolean;
   onToggleMoving: () => void;
@@ -29,9 +30,9 @@ export interface BackgroundFramingActions {
 }
 
 export function BackgroundFramingControls({
-  background, geometry, moving, onToggleMoving, onBeginGesture, onCommit,
+  background, formatId, geometry, moving, onToggleMoving, onBeginGesture, onCommit,
 }: BackgroundFramingActions & { background: BackgroundConfig }) {
-  const { zoomMin, zoomMax, horizontal, vertical } = getFramingLimits(background, geometry);
+  const { zoomMin, zoomMax, horizontal, vertical } = getFramingLimits(background, geometry, formatId);
   const fields = [
     { label: 'Zoom', name: 'Zoom do fundo', key: 'scale', factor: 100, min: zoomMin, max: zoomMax },
     { label: 'Horizontal', name: 'Posição horizontal do fundo', key: 'offsetX', factor: 1, min: -horizontal, max: horizontal },
@@ -66,7 +67,7 @@ export function BackgroundFramingControls({
               title={label}
               aria-label={label}
               className={`${actionClass} grid h-8 place-items-center px-0`}
-              onClick={() => onCommit(alignBackground(geometry.rect, alignment))}
+              onClick={() => onCommit(alignBackground(geometry.rect, alignment, formatId))}
             >
               <Icon size={15} aria-hidden="true" />
             </button>

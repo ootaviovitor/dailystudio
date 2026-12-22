@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { TextLayer } from '../types';
+import type { ProjectFormatId, TextLayer } from '../types';
 import {
   getLayerLayoutWidth,
   getLayerScale,
@@ -129,8 +129,9 @@ function measureBackgroundGeometry(
   return { path, width, height };
 }
 
-export function TextLayerContent({ layer, canvasScale, isEditing, onChange, onFinishEdit }: {
+export function TextLayerContent({ layer, formatId = 'story', canvasScale, isEditing, onChange, onFinishEdit }: {
   layer: TextLayer;
+  formatId?: ProjectFormatId;
   canvasScale: number;
   isEditing: boolean;
   onChange: (text: string) => void;
@@ -199,7 +200,7 @@ export function TextLayerContent({ layer, canvasScale, isEditing, onChange, onFi
 
   return (
     <div ref={boxRef} data-text-layer-content className="relative" style={{
-      ...getLayerLayoutWidth(layer),
+      ...getLayerLayoutWidth(layer, formatId),
       padding: `${paddingY}px ${paddingX}px`,
       fontFamily: `"${layer.fontFamily}", sans-serif`,
       fontSize: layer.fontSize,

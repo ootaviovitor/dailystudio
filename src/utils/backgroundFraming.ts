@@ -1,4 +1,5 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, type BackgroundConfig } from '../types.ts';
+import { getFormat, type ProjectFormatId } from '../formats.ts';
+import type { BackgroundConfig } from '../types.ts';
 
 export type MediaSize = { width: number; height: number };
 export type BackgroundRect = MediaSize & { left: number; top: number };
@@ -11,9 +12,14 @@ export interface FramingGesture {
   cancel: () => void;
 }
 
-export function getBackgroundGeometry(background: BackgroundConfig, media: MediaSize) {
-  const widthRatio = CANVAS_WIDTH / media.width;
-  const heightRatio = CANVAS_HEIGHT / media.height;
+export function getBackgroundGeometry(
+  background: BackgroundConfig,
+  media: MediaSize,
+  formatId: ProjectFormatId = 'story',
+) {
+  const { width: canvasWidth, height: canvasHeight } = getFormat(formatId);
+  const widthRatio = canvasWidth / media.width;
+  const heightRatio = canvasHeight / media.height;
   const contain = Math.min(widthRatio, heightRatio);
   const fit = background.type === 'image' ? Math.min(1, contain) : contain;
   const cover = Math.max(widthRatio, heightRatio);
@@ -25,8 +31,8 @@ export function getBackgroundGeometry(background: BackgroundConfig, media: Media
     rect: {
       width,
       height,
-      left: (CANVAS_WIDTH - width) / 2 + (background.offsetX / 100) * CANVAS_WIDTH,
-      top: (CANVAS_HEIGHT - height) / 2 + (background.offsetY / 100) * CANVAS_HEIGHT,
+      left: (canvasWidth - width) / 2 + (background.offsetX / 100) * canvasWidth,
+      top: (canvasHeight - height) / 2 + (background.offsetY / 100) * canvasHeight,
     },
     fitScale: fit / base,
     coverScale: cover / base,
@@ -35,9 +41,14 @@ export function getBackgroundGeometry(background: BackgroundConfig, media: Media
 
 export type BackgroundGeometry = ReturnType<typeof getBackgroundGeometry>;
 
-export function alignBackground(rect: BackgroundRect, alignment: BackgroundAlignment): FramingPatch {
-  const leftOffset = (rect.width / CANVAS_WIDTH - 1) * 50;
-  const topOffset = (rect.height / CANVAS_HEIGHT - 1) * 50;
+export function alignBackground(
+  rect: BackgroundRect,
+  alignment: BackgroundAlignment,
+  formatId: ProjectFormatId = 'story',
+): FramingPatch {
+  const { width: canvasWidth, height: canvasHeight } = getFormat(formatId);
+  const leftOffset = (rect.width / canvasWidth - 1) * 50;
+  const topOffset = (rect.height / canvasHeight - 1) * 50;
   switch (alignment) {
     case 'left': return { offsetX: leftOffset };
     case 'right': return { offsetX: -leftOffset };
@@ -47,11 +58,16 @@ export function alignBackground(rect: BackgroundRect, alignment: BackgroundAlign
   }
 }
 
-export function getFramingLimits(background: BackgroundConfig, geometry: BackgroundGeometry) {
+export function getFramingLimits(
+  background: BackgroundConfig,
+  geometry: BackgroundGeometry,
+  formatId: ProjectFormatId = 'story',
+) {
+  const { width: canvasWidth, height: canvasHeight } = getFormat(formatId);
   const { rect, fitScale, coverScale } = geometry;
   const positionLimit = background.type === 'image' ? 100 : 40;
-  const horizontal = Math.max(positionLimit, Math.abs(background.offsetX), Math.abs(rect.width / CANVAS_WIDTH - 1) * 50);
-  const vertical = Math.max(positionLimit, Math.abs(background.offsetY), Math.abs(rect.height / CANVAS_HEIGHT - 1) * 50);
+  const horizontal = Math.max(positionLimit, Math.abs(background.offsetX), Math.abs(rect.width / canvasWidth - 1) * 50);
+  const vertical = Math.max(positionLimit, Math.abs(background.offsetY), Math.abs(rect.height / canvasHeight - 1) * 50);
   return {
     zoomMin: 100 * Math.min(background.type === 'image' ? 0.2 : 1, fitScale, background.scale),
     zoomMax: 100 * Math.max(2.4, coverScale, background.scale),

@@ -10,11 +10,13 @@ import {
   Undo2,
   UserRound,
 } from 'lucide-react';
-import type { AccountProfile, ZoomMode } from '../types';
+import type { AccountProfile, ProjectFormatId, ZoomMode } from '../types';
+import { getFormatDimensionsLabel } from '../formats';
 import { AppLogo } from './AppLogo';
 
 interface TopbarProps {
   projectName: string;
+  formatId: ProjectFormatId;
   onChangeProjectName: (name: string) => void;
   syncLabel: string;
   syncTone: 'ok' | 'saving' | 'offline' | 'warning' | 'error';
@@ -46,6 +48,7 @@ const ZOOM_OPTIONS: { label: string; value: ZoomMode }[] = [
 
 export const Topbar: React.FC<TopbarProps> = ({
   projectName,
+  formatId,
   onChangeProjectName,
   syncLabel,
   syncTone,
@@ -103,6 +106,7 @@ export const Topbar: React.FC<TopbarProps> = ({
     }
   };
 
+  const dimensionsLabel = getFormatDimensionsLabel(formatId);
   const currentZoomLabel =
     zoomMode === 'fit'
       ? `${Math.round(effectiveScale * 100)}%`
@@ -223,21 +227,23 @@ export const Topbar: React.FC<TopbarProps> = ({
           )}
         </div>
 
-        {/* Safe Area Toggle */}
-        <button
-          type="button"
-          onClick={onToggleSafeArea}
-          aria-pressed={showSafeArea}
-          title="Exibir margens seguras do Instagram e WhatsApp"
-          className={`studio-press flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7] ${
-            showSafeArea
-              ? 'bg-[#F4F4F5] text-[#09090B]'
-              : 'text-[#A1A1AA] hover:bg-[#1E1E22] hover:text-[#F4F4F5]'
-          }`}
-        >
-          <Smartphone size={13} />
-          <span className="hidden sm:inline">Safe Area</span>
-        </button>
+        {/* Safe Area Toggle (story/status only) */}
+        {formatId === 'story' && (
+          <button
+            type="button"
+            onClick={onToggleSafeArea}
+            aria-pressed={showSafeArea}
+            title="Exibir margens seguras do Instagram e WhatsApp"
+            className={`studio-press flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7] ${
+              showSafeArea
+                ? 'bg-[#F4F4F5] text-[#09090B]'
+                : 'text-[#A1A1AA] hover:bg-[#1E1E22] hover:text-[#F4F4F5]'
+            }`}
+          >
+            <Smartphone size={13} />
+            <span className="hidden sm:inline">Safe Area</span>
+          </button>
+        )}
       </div>
 
       {/* Right Zone: Account Avatar + Solitary Primary Export CTA */}
@@ -329,7 +335,7 @@ export const Topbar: React.FC<TopbarProps> = ({
                     Exportar Imagem (PNG)
                   </div>
                   <div className="text-[11px] text-[#8E8E93] mt-0.5">
-                    Alta definição · 1080×1920 px
+                    Alta definição · {dimensionsLabel} px
                   </div>
                 </div>
               </button>
@@ -354,7 +360,7 @@ export const Topbar: React.FC<TopbarProps> = ({
                   </div>
                   <div className="text-[11px] text-[#8E8E93] mt-0.5">
                     {hasVideoBackground
-                      ? 'Vídeo de fundo + camadas em 1080×1920'
+                      ? `Vídeo de fundo + camadas em ${dimensionsLabel}`
                       : 'Envie um vídeo no fundo para ativar'}
                   </div>
                 </div>

@@ -38,6 +38,7 @@ import {
   FontFamilyName,
   Layer,
   LayerWidth,
+  ProjectFormatId,
   TextAlignment,
   TextLayer,
   TextStylePreset,
@@ -45,6 +46,7 @@ import {
   WidgetTheme,
 } from '../types';
 import { createId, FONT_FAMILIES, TEXT_COLOR_SWATCHES } from '../data/presets';
+import { getFormatDimensionsLabel } from '../formats';
 import {
   FOCUS_DAY_PRESETS,
   MAX_FOCUS_TOTAL_DAYS,
@@ -54,6 +56,7 @@ import {
 import {
   clamp,
   getLayerScale,
+  getMaxLayerWidth,
   getMinLayerWidth,
   getScaleLimits,
   getTextBackgroundOpacity,
@@ -62,7 +65,6 @@ import {
   hasTextBackground,
   keepsWidgetProportions,
   MAX_FONT_SIZE,
-  MAX_LAYER_WIDTH,
   MAX_LINE_HIGHLIGHT_RADIUS,
   MAX_WIDGET_SCALE,
   MIN_FONT_SIZE,
@@ -74,6 +76,7 @@ import { BackgroundFramingControls, type BackgroundFramingActions } from './Back
 
 interface InspectorProps {
   doc: ScreenContent;
+  formatId: ProjectFormatId;
   selectedLayer: Layer | null;
   selectedLayerIds: string[];
   onAlignLayers: (alignment: Alignment) => void;
@@ -123,6 +126,7 @@ const TEXT_PRESETS: { id: TextStylePreset; label: string; title?: string }[] = [
 
 export const Inspector: React.FC<InspectorProps> = ({
   doc,
+  formatId,
   selectedLayer,
   selectedLayerIds,
   onAlignLayers,
@@ -317,7 +321,7 @@ export const Inspector: React.FC<InspectorProps> = ({
           </div>
         ) : (
           <span className="font-ui-mono text-[10px] text-[#8E8E93] shrink-0">
-            1080×1920
+            {getFormatDimensionsLabel(formatId)}
           </span>
         )}
       </div>
@@ -444,6 +448,7 @@ export const Inspector: React.FC<InspectorProps> = ({
         {selectedLayer && selectedLayer.type === 'text' && (
           <TextInspectorControls
             doc={doc}
+            formatId={formatId}
             layer={selectedLayer}
             selectedWidth={selectedWidth}
             onUpdate={(patch, record) =>
@@ -457,6 +462,7 @@ export const Inspector: React.FC<InspectorProps> = ({
         {selectedLayer && selectedLayer.type === 'widget' && (
           <WidgetInspectorControls
             doc={doc}
+            formatId={formatId}
             layer={selectedLayer}
             selectedWidth={selectedWidth}
             onUpdate={(patch, record) =>
@@ -567,6 +573,7 @@ export const Inspector: React.FC<InspectorProps> = ({
 
 interface TextInspectorControlsProps {
   doc: ScreenContent;
+  formatId: ProjectFormatId;
   layer: TextLayer;
   selectedWidth?: LayerWidth;
   onUpdate: (patch: Partial<TextLayer>, recordHistory?: boolean) => void;
@@ -575,6 +582,7 @@ interface TextInspectorControlsProps {
 
 const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
   doc,
+  formatId,
   layer,
   selectedWidth,
   onUpdate,
@@ -776,6 +784,7 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
         <WidthControl
           key={layer.id}
           layer={layer}
+          formatId={formatId}
           width={selectedWidth}
           onUpdate={(patch) => onUpdate(patch)}
         />
@@ -830,6 +839,7 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
 
 interface WidgetInspectorControlsProps {
   doc: ScreenContent;
+  formatId: ProjectFormatId;
   layer: WidgetLayer;
   selectedWidth?: LayerWidth;
   onUpdate: (patch: Partial<WidgetLayer>, recordHistory?: boolean) => void;
@@ -838,6 +848,7 @@ interface WidgetInspectorControlsProps {
 
 const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
   doc,
+  formatId,
   layer,
   selectedWidth,
   onUpdate,
@@ -1134,6 +1145,7 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
         <WidthControl
           key={layer.id}
           layer={layer}
+          formatId={formatId}
           width={selectedWidth}
           onUpdate={(patch) => onUpdate(patch)}
         />
@@ -1184,8 +1196,9 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
   );
 };
 
-function WidthControl({ layer, width, onUpdate }: {
+function WidthControl({ layer, formatId, width, onUpdate }: {
   layer: Layer;
+  formatId: ProjectFormatId;
   width?: LayerWidth;
   onUpdate: (patch: { manualWidth?: number; scale?: number }) => void;
 }) {
@@ -1200,15 +1213,16 @@ function WidthControl({ layer, width, onUpdate }: {
   const automatic = manualWidth === undefined;
   const naturalWidth = width?.width ? width.width / scale : undefined;
   const scaleLimits = getScaleLimits(layer);
+  const maxLayerWidth = getMaxLayerWidth(formatId);
   const minWidth = proportional && naturalWidth ? naturalWidth * scaleLimits.min : minimum * scale;
-  const maxWidth = proportional && naturalWidth ? naturalWidth * scaleLimits.max : MAX_LAYER_WIDTH * scale;
+  const maxWidth = proportional && naturalWidth ? naturalWidth * scaleLimits.max : maxLayerWidth * scale;
 
   const commit = (input: HTMLInputElement) => {
     if (draft !== null) {
       const value = input.valueAsNumber;
       if (Number.isFinite(value) && value !== displayed) {
         if (!proportional) {
-          onUpdate({ manualWidth: clamp(value / scale, minimum, MAX_LAYER_WIDTH) });
+          onUpdate({ manualWidth: clamp(value / scale, minimum, maxLayerWidth) });
         } else if (naturalWidth) {
           onUpdate({ scale: clamp(value / naturalWidth, scaleLimits.min, scaleLimits.max) });
         }

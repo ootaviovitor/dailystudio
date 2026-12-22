@@ -1,5 +1,5 @@
 import React from 'react';
-import { WidgetLayer } from '../../types';
+import type { ProjectFormatId, WidgetLayer } from '../../types';
 import { getLayerLayoutWidth } from '../../utils/layerGeometry';
 import { CheckWidget } from './CheckWidget';
 import { ClockWidget } from './ClockWidget';
@@ -9,6 +9,7 @@ import { TaskListWidget } from './TaskListWidget';
 
 interface WidgetRendererProps {
   layer: WidgetLayer;
+  formatId?: ProjectFormatId;
   isEditing: boolean;
   onUpdateWidgetData: (patch: Partial<WidgetLayer>) => void;
   onFinishEdit: () => void;
@@ -16,11 +17,12 @@ interface WidgetRendererProps {
 
 export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
   layer,
+  formatId = 'story',
   ...props
 }) => layer.widgetType === 'clock' ? (
   <WidgetContent layer={layer} {...props} />
 ) : (
-  <div style={getLayerLayoutWidth(layer)}>
+  <div style={getLayerLayoutWidth(layer, formatId)}>
     <WidgetContent layer={layer} {...props} />
   </div>
 );

@@ -1,3 +1,4 @@
+import { getFormat, type ProjectFormatId } from '../formats.ts';
 import type {
   DesignDocument,
   FontFamilyName,
@@ -7,6 +8,8 @@ import type {
   WidgetLayer,
   WidgetType,
 } from '../types.ts';
+
+const STORY_HEIGHT = getFormat('story').height;
 
 export const FONT_FAMILIES: { name: FontFamilyName; label: string; category: string }[] = [
   { name: 'Inter', label: 'Inter', category: 'Moderna' },
@@ -201,15 +204,20 @@ export function createId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
-export function createTextLayer(preset: TextStylePreset = 'clean', offsetIndex = 0): TextLayer {
+export function createTextLayer(
+  preset: TextStylePreset = 'clean',
+  offsetIndex = 0,
+  formatId: ProjectFormatId = 'story',
+): TextLayer {
   const presetDef = TEXT_STYLE_PRESETS.find((p) => p.id === preset) ?? TEXT_STYLE_PRESETS[0];
   const d = presetDef.defaults;
+  const format = getFormat(formatId);
   return {
     id: createId('txt'),
     type: 'text',
     name: presetDef.name,
-    x: 540,
-    y: 860 + offsetIndex * 45,
+    x: format.width / 2,
+    y: Math.round((860 + offsetIndex * 45) * format.height / STORY_HEIGHT),
     rotation: 0,
     opacity: 1,
     visible: true,
@@ -230,12 +238,17 @@ export function createTextLayer(preset: TextStylePreset = 'clean', offsetIndex =
   };
 }
 
-export function createWidgetLayer(widgetType: WidgetType): WidgetLayer {
+export function createWidgetLayer(
+  widgetType: WidgetType,
+  formatId: ProjectFormatId = 'story',
+): WidgetLayer {
+  const format = getFormat(formatId);
+  const yAt = (storyY: number) => Math.round(storyY * format.height / STORY_HEIGHT);
   const base = {
     id: createId('wdg'),
     type: 'widget' as const,
-    x: 540,
-    y: 960,
+    x: format.width / 2,
+    y: yAt(960),
     rotation: 0,
     opacity: 1,
     visible: true,
@@ -249,7 +262,7 @@ export function createWidgetLayer(widgetType: WidgetType): WidgetLayer {
         ...base,
         name: 'Relógio',
         widgetType: 'clock',
-        y: 520,
+        y: yAt(520),
         theme: 'frosted',
         clock: {
           mode: 'auto',
@@ -263,7 +276,7 @@ export function createWidgetLayer(widgetType: WidgetType): WidgetLayer {
         ...base,
         name: 'Check de Treino',
         widgetType: 'check',
-        y: 1060,
+        y: yAt(1060),
         theme: 'dark',
         check: {
           text: 'Treino concluído!',
@@ -274,7 +287,7 @@ export function createWidgetLayer(widgetType: WidgetType): WidgetLayer {
         ...base,
         name: 'Menção / Localização',
         widgetType: 'mention',
-        y: 1460,
+        y: yAt(1460),
         theme: 'frosted',
         mention: {
           kind: 'location',
@@ -286,7 +299,7 @@ export function createWidgetLayer(widgetType: WidgetType): WidgetLayer {
         ...base,
         name: 'Lista de Tarefas',
         widgetType: 'taskList',
-        y: 1060,
+        y: yAt(1060),
         theme: 'frosted',
         taskList: {
           title: 'Tarefas do Dia',
@@ -306,7 +319,7 @@ export function createWidgetLayer(widgetType: WidgetType): WidgetLayer {
         ...base,
         name: 'Dias de Foco',
         widgetType: 'focusDays',
-        y: 1020,
+        y: yAt(1020),
         theme: 'frosted',
         focusDays: {
           title: 'Foco no Projeto',
@@ -343,6 +356,7 @@ export const BUILT_IN_TEMPLATES: SavedTemplate[] = [
     name: 'Rotina Diária',
     subtitle: 'Checklist de hábitos e foco',
     builtIn: true,
+    formatId: 'story',
     createdAt: 1,
     document: {
       projectName: 'Rotina Diária',
@@ -423,6 +437,7 @@ export const BUILT_IN_TEMPLATES: SavedTemplate[] = [
     name: 'Foco do Dia',
     subtitle: 'Dica rápida com check de produtividade',
     builtIn: true,
+    formatId: 'story',
     createdAt: 2,
     document: {
       projectName: 'Foco do Dia',
@@ -506,6 +521,7 @@ export const BUILT_IN_TEMPLATES: SavedTemplate[] = [
     name: 'Bastidores com Relógio',
     subtitle: 'Foto de foco + relógio retrô',
     builtIn: true,
+    formatId: 'story',
     createdAt: 3,
     document: {
       projectName: 'Bastidores com Relógio',

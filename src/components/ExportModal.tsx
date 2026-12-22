@@ -1,15 +1,18 @@
 import React, { useEffect, useRef } from 'react';
 import { AlertCircle, CheckCircle2, Film, Image as ImageIcon, X } from 'lucide-react';
-import { ExportProgressState } from '../types';
+import { ExportProgressState, ProjectFormatId } from '../types';
+import { getFormat, getFormatDimensionsLabel } from '../formats';
 
 interface ExportModalProps {
   state: ExportProgressState;
+  formatId: ProjectFormatId;
   onCancel: () => void;
   onClose: () => void;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
   state,
+  formatId,
   onCancel,
   onClose,
 }) => {
@@ -21,6 +24,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const isDone = state.progress >= 100 && !state.error;
   const hasError = Boolean(state.error);
+  const format = getFormat(formatId);
+  const dimensionsLabel = getFormatDimensionsLabel(formatId);
 
   return (
     <div
@@ -49,7 +54,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               className="text-sm font-semibold text-[#F4F4F5]"
             >
               {state.mode === 'video'
-                ? 'Exportando Vídeo (1080×1920)'
+                ? `Exportando Vídeo (${dimensionsLabel})`
                 : 'Exportando Imagem PNG'}
             </h2>
           </div>
@@ -92,7 +97,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
               <div className="flex items-center justify-between text-[11px] text-[#8E8E93]">
                 <span>Formato: {state.formatLabel}</span>
-                <span className="font-ui-mono">1080 × 1920 px</span>
+                <span className="font-ui-mono">{format.width} × {format.height} px</span>
               </div>
 
               {isDone && (

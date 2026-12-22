@@ -11,6 +11,7 @@ import { Inspector } from './components/Inspector';
 import { ExportModal } from './components/ExportModal';
 import { PhoneUploadModal } from './components/PhoneUploadModal';
 import type { AccountProfile, BackgroundConfig, ExportProgressState, LayerWidth, StoryScreen } from './types';
+import { getFormatDimensionsLabel } from './formats';
 import type { StudioDragItem } from './utils/studioDrag';
 import {
   exportFileBase,
@@ -64,6 +65,8 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
   workspace: WorkspaceController;
 }) {
   const store = useEditorStore(workspace, userId);
+  const formatId = store.project.formatId;
+  const dimensionsLabel = getFormatDimensionsLabel(formatId);
   const artboardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
@@ -130,7 +133,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
   const framedBackground = canFrame && framingDraft?.key === mediaKey
     ? { ...previewedBackground, ...framingDraft.patch }
     : previewedBackground;
-  const geometry = mediaSize ? getBackgroundGeometry(framedBackground, mediaSize) : undefined;
+  const geometry = mediaSize ? getBackgroundGeometry(framedBackground, mediaSize, formatId) : undefined;
   const document = { ...displayedScreen, background: previewedBackground };
   const activeMediaError = (mediaError?.screenId === store.doc.id ? mediaError.message : undefined) ?? activeAttachment?.error;
 
@@ -394,7 +397,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
       active: true,
       mode,
       progress: mode === 'png' ? 35 : 4,
-      statusText: mode === 'png' ? 'Carregando fontes e gerando 1080×1920…' : 'Preparando composição de vídeo…',
+      statusText: mode === 'png' ? `Carregando fontes e gerando ${dimensionsLabel}…` : 'Preparando composição de vídeo…',
       formatLabel: mode === 'png' ? 'PNG' : getPreferredVideoMime().label,
       error: null,
     });
@@ -406,6 +409,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
           videoEl: video,
           background,
           filename,
+          formatId,
           signal: controller.signal,
           onProgress: (progress, statusText, formatLabel) => {
             if (!controller.signal.aborted) {
@@ -414,7 +418,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
           },
         });
       } else {
-        await exportStageAsPng(artboard, background, filename, video, controller.signal);
+        await exportStageAsPng(artboard, background, filename, formatId, video, controller.signal);
         if (!controller.signal.aborted) {
           setExportState((prev) => ({ ...prev, progress: 100, statusText: `${filename}.png gerado com sucesso!` }));
         }
@@ -459,6 +463,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
       <div className="flex min-h-0 flex-1 flex-col" inert={exportState.active}>
         <Topbar
           projectName={store.project.projectName}
+          formatId={formatId}
           onChangeProjectName={store.setProjectName}
           syncLabel={syncState.label}
           syncTone={syncState.tone}
@@ -558,6 +563,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
             <CanvasStage
               key={displayedScreen.id}
               doc={{ ...document, background: framedBackground }}
+              formatId={formatId}
               selectedLayerId={store.selectedLayerId}
               selectedLayerIds={store.selectedLayerIds}
               editingLayerId={store.editingLayerId}
@@ -584,8 +590,10 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
 
           <Inspector
             doc={document}
+            formatId={formatId}
             framing={canFrame && geometry ? {
               mediaKey,
+              formatId,
               background: framedBackground,
               geometry,
               moving: movingBackground,
@@ -616,6 +624,7 @@ function WorkspaceEditor({ userId, profile, offline, canSync, onSignOut, signing
 
       <ExportModal
         state={exportState}
+        formatId={formatId}
         onCancel={handleCloseExportModal}
         onClose={handleCloseExportModal}
       />

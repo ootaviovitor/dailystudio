@@ -1,6 +1,7 @@
 import { toPng } from 'html-to-image';
-import { BackgroundConfig, CANVAS_HEIGHT, CANVAS_WIDTH } from '../types';
-import { getBackgroundGeometry } from './backgroundFraming';
+import type { BackgroundConfig, ProjectFormatId } from '../types.ts';
+import { getFormat, getFormatDimensionsLabel } from '../formats.ts';
+import { getBackgroundGeometry } from './backgroundFraming.ts';
 
 export function exportFileBase(project: string, screen: string, index: number) {
   const slug = (value: string, fallback: string) => value.normalize('NFD')
@@ -29,33 +30,44 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+export function getExportSize(formatId: ProjectFormatId) {
+  const { width, height } = getFormat(formatId);
+  return { width, height };
+}
+
 function drawVideoFrame(
   ctx: CanvasRenderingContext2D,
   video: HTMLVideoElement,
-  background: BackgroundConfig
+  background: BackgroundConfig,
+  formatId: ProjectFormatId,
 ) {
+  const { width, height } = getExportSize(formatId);
   ctx.fillStyle = background.color;
-  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  ctx.fillRect(0, 0, width, height);
 
   const { rect } = getBackgroundGeometry(background, {
-    width: video.videoWidth || CANVAS_WIDTH,
-    height: video.videoHeight || CANVAS_HEIGHT,
-  });
+    width: video.videoWidth || width,
+    height: video.videoHeight || height,
+  }, formatId);
   ctx.drawImage(video, rect.left, rect.top, rect.width, rect.height);
 
   if (background.overlayOpacity > 0) {
     ctx.save();
     ctx.fillStyle = background.overlayColor || '#000000';
     ctx.globalAlpha = background.overlayOpacity;
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    ctx.fillRect(0, 0, width, height);
     ctx.restore();
   }
 }
 
-async function captureTransparentOverlayPng(artboardEl: HTMLElement): Promise<string> {
+async function captureTransparentOverlayPng(
+  artboardEl: HTMLElement,
+  formatId: ProjectFormatId,
+): Promise<string> {
+  const { width, height } = getExportSize(formatId);
   return toPng(artboardEl, {
-    width: CANVAS_WIDTH,
-    height: CANVAS_HEIGHT,
+    width,
+    height,
     pixelRatio: 1,
     backgroundColor: 'transparent',
     style: {
@@ -109,9 +121,11 @@ export async function exportStageAsPng(
   artboardEl: HTMLElement,
   background: BackgroundConfig,
   filename: string,
+  formatId: ProjectFormatId,
   videoEl?: HTMLVideoElement | null,
   signal?: AbortSignal
 ): Promise<void> {
+  const { width, height } = getExportSize(formatId);
   await document.fonts.ready;
   if (background.type === 'image') {
     await artboardEl.querySelector<HTMLImageElement>('[data-export-background="true"] img')?.decode();
@@ -121,17 +135,17 @@ export async function exportStageAsPng(
 
   if (background.type === 'video' && videoEl) {
     await waitForVideoFrame(videoEl, signal);
-    const overlayDataUrl = await captureTransparentOverlayPng(artboardEl);
+    const overlayDataUrl = await captureTransparentOverlayPng(artboardEl, formatId);
     const overlayImg = await loadImage(overlayDataUrl);
 
     const canvas = document.createElement('canvas');
-    canvas.width = CANVAS_WIDTH;
-    canvas.height = CANVAS_HEIGHT;
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Falha ao inicializar contexto 2D do canvas.');
 
-    drawVideoFrame(ctx, videoEl, background);
-    ctx.drawImage(overlayImg, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    drawVideoFrame(ctx, videoEl, background, formatId);
+    ctx.drawImage(overlayImg, 0, 0, width, height);
 
     const finalDataUrl = canvas.toDataURL('image/png');
     signal?.throwIfAborted();
@@ -140,8 +154,8 @@ export async function exportStageAsPng(
   }
 
   const dataUrl = await toPng(artboardEl, {
-    width: CANVAS_WIDTH,
-    height: CANVAS_HEIGHT,
+    width,
+    height,
     pixelRatio: 1,
     style: {
       transform: 'scale(1)',
@@ -191,6 +205,7 @@ export interface VideoExportOptions {
   videoEl: HTMLVideoElement;
   background: BackgroundConfig;
   filename: string;
+  formatId: ProjectFormatId;
   signal: AbortSignal;
   onProgress: (percent: number, statusText: string, format?: string) => void;
 }
@@ -200,6 +215,7 @@ export async function exportStageAsVideo({
   videoEl,
   background,
   filename,
+  formatId,
   signal,
   onProgress,
 }: VideoExportOptions): Promise<void> {
@@ -207,22 +223,24 @@ export async function exportStageAsVideo({
     throw new Error('Seu navegador não suporta MediaRecorder para exportação de vídeo.');
   }
 
+  const { width, height } = getExportSize(formatId);
+  const dimensionsLabel = getFormatDimensionsLabel(formatId);
   await document.fonts.ready;
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
   if (signal.aborted) return;
   await waitForVideoFrame(videoEl, signal);
 
-  onProgress(5, 'Capturando textos e widgets em 1080×1920...');
-  const overlayDataUrl = await captureTransparentOverlayPng(artboardEl);
+  onProgress(5, `Capturando textos e widgets em ${dimensionsLabel}...`);
+  const overlayDataUrl = await captureTransparentOverlayPng(artboardEl, formatId);
   if (signal.aborted) return;
 
   const overlayImg = await loadImage(overlayDataUrl);
   if (signal.aborted) return;
 
   const canvas = document.createElement('canvas');
-  canvas.width = CANVAS_WIDTH;
-  canvas.height = CANVAS_HEIGHT;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Não foi possível criar o canvas offscreen.');
 
@@ -247,8 +265,8 @@ export async function exportStageAsVideo({
   };
 
   const drawFrame = () => {
-    drawVideoFrame(ctx, videoEl, background);
-    ctx.drawImage(overlayImg, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    drawVideoFrame(ctx, videoEl, background, formatId);
+    ctx.drawImage(overlayImg, 0, 0, width, height);
   };
   const preferred = getPreferredVideoMime();
   const formats = [preferred];
@@ -261,7 +279,7 @@ export async function exportStageAsVideo({
   try {
     for (const format of formats) {
       try {
-        const blob = await recordVideo(canvas, videoEl, drawFrame, signal, onProgress, format);
+        const blob = await recordVideo(canvas, videoEl, drawFrame, signal, onProgress, format, dimensionsLabel);
         if (signal.aborted) return;
         // An encoder can report success and emit only the container header.
         if (!blob || blob.size <= 128) throw new Error('A gravação não produziu um vídeo válido.');
@@ -288,6 +306,7 @@ async function recordVideo(
   signal: AbortSignal,
   onProgress: VideoExportOptions['onProgress'],
   format: VideoFormat,
+  dimensionsLabel: string,
 ): Promise<Blob | null> {
   video.pause();
   if (video.currentTime > 0.02) {
@@ -335,7 +354,7 @@ async function recordVideo(
 
   const chunks: Blob[] = [];
   const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 10;
-  onProgress(10, 'Gravando vídeo em 1080×1920...', format.label);
+  onProgress(10, `Gravando vídeo em ${dimensionsLabel}...`, format.label);
 
   return new Promise<Blob | null>((resolve, reject) => {
     let finished = false;

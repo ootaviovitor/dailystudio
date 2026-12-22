@@ -1,4 +1,5 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, type Layer } from '../types.ts';
+import { getFormat, type ProjectFormatId } from '../formats.ts';
+import type { Layer } from '../types.ts';
 
 export type Alignment = 'left' | 'centerX' | 'right' | 'top' | 'centerY' | 'bottom';
 export type LayerBounds = Record<Alignment, number>;
@@ -90,9 +91,16 @@ function snapAxis(
   return { position: proposed + delta, guide };
 }
 
-export function snapLayerPosition(x: number, y: number, source: LayerBounds | undefined, targets: LayerBounds[]) {
-  const horizontal = snapAxis(x, source, targets, 'centerX', ['left', 'right'], CANVAS_WIDTH / 2);
-  const vertical = snapAxis(y, source, targets, 'centerY', ['top', 'bottom'], CANVAS_HEIGHT / 2);
+export function snapLayerPosition(
+  x: number,
+  y: number,
+  source: LayerBounds | undefined,
+  targets: LayerBounds[],
+  formatId: ProjectFormatId = 'story',
+) {
+  const { width, height } = getFormat(formatId);
+  const horizontal = snapAxis(x, source, targets, 'centerX', ['left', 'right'], width / 2);
+  const vertical = snapAxis(y, source, targets, 'centerY', ['top', 'bottom'], height / 2);
   return { x: horizontal.position, y: vertical.position, guideX: horizontal.guide, guideY: vertical.guide };
 }
 

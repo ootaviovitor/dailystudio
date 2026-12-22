@@ -23,7 +23,6 @@ import {
 } from 'lucide-react';
 import {
   BackgroundConfig,
-  DesignDocument,
   FavoriteLayer,
   SavedTemplate,
   SidebarTab,
@@ -50,7 +49,7 @@ interface SidebarProps {
   onOpenPhoneUpload: () => void;
   onAddText: (preset: TextStylePreset) => void;
   onAddWidget: (widgetType: WidgetType) => void;
-  onApplyTemplate: (doc: DesignDocument) => void;
+  onApplyTemplate: (template: SavedTemplate) => void;
   customTemplates: SavedTemplate[];
   onSaveTemplate: (name: string) => Promise<boolean>;
   onDeleteTemplate: (id: string) => void;
@@ -943,7 +942,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               key={tpl.id}
                               type="button"
                               onPointerMove={trackSpecimenPointer}
-                              onClick={() => onApplyTemplate(tpl.document)}
+                              onClick={() => onApplyTemplate(tpl)}
                               className="studio-specimen studio-press group w-full flex items-center gap-3 rounded-xl bg-[#18181B] p-2.5 text-left hover:bg-[#202025] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-pointer"
                             >
                               <div
@@ -1002,7 +1001,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               >
                                 <button
                                   type="button"
-                                  onClick={() => onApplyTemplate(tpl.document)}
+                                  onClick={() => onApplyTemplate(tpl)}
                                   className="flex flex-1 items-center gap-2.5 text-left min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7] rounded-md"
                                 >
                                   <div
