@@ -111,7 +111,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const railTrackRef = useRef<HTMLDivElement>(null);
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= 960
+  );
   const [railPointerY, setRailPointerY] = useState<number | null>(null);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [fileDragOver, setFileDragOver] = useState(false);
@@ -207,11 +209,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside className="flex h-full shrink-0 p-2.5 pr-0 select-none z-20">
-      <div className="studio-light-table flex h-full rounded-2xl border border-[#242429] overflow-hidden">
+      <div className="studio-light-table flex h-full rounded-2xl border border-ds-border-subtle overflow-hidden">
         {/* Magnetic Vertical Tool Dock */}
         <nav
           aria-label="Ferramentas do estúdio"
-          className="flex w-[64px] lg:w-[70px] shrink-0 flex-col items-center justify-between bg-[#0B0B0D]/80 py-3 border-r border-[#1F1F23]/90"
+          className="flex w-[64px] lg:w-[70px] shrink-0 flex-col items-center justify-between bg-ds-rail py-3 border-r border-ds-divider"
         >
           <div
             ref={railTrackRef}
@@ -223,11 +225,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onPointerLeave={() => setRailPointerY(null)}
             className="relative flex flex-col gap-1.5"
           >
-            {/* Sliding porcelain-rimmed active pill */}
+            {/* Sliding Optical Ice active pill */}
             <span
               aria-hidden="true"
-              className={`pointer-events-none absolute left-0 right-0 rounded-xl bg-[#222226] ring-1 ring-inset ring-white/15 shadow-[0_8px_20px_rgba(0,0,0,0.48)] transition-[transform,opacity] duration-250 studio-ease motion-reduce:transition-none ${
-                drawerOpen ? 'opacity-100' : 'opacity-45'
+              className={`pointer-events-none absolute left-0 right-0 rounded-xl bg-ds-accent-bg ring-1 ring-inset ring-ds-accent-border shadow-[0_8px_20px_rgba(0,0,0,0.48)] transition-[transform,opacity] duration-250 studio-ease motion-reduce:transition-none ${
+                drawerOpen ? 'opacity-100' : 'opacity-75'
               }`}
               style={{
                 height: `${RAIL_ITEM_HEIGHT}px`,
@@ -260,12 +262,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   title={`${tab.label} (tecla ${tab.shortcut})`}
                   onClick={() => handleRailClick(tab.id)}
                   style={{ height: `${RAIL_ITEM_HEIGHT}px` }}
-                  className={`studio-press relative z-10 w-[54px] rounded-xl flex flex-col items-center justify-center gap-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7] ${
+                  className={`studio-press relative z-10 w-[54px] rounded-xl flex flex-col items-center justify-center gap-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent ${
                     isActive && drawerOpen
-                      ? 'text-[#FFFFFF]'
+                      ? 'text-ds-accent'
                       : isActive
-                        ? 'text-[#E4E4E7] hover:text-white'
-                        : 'text-[#8E8E93] hover:text-[#F4F4F5]'
+                        ? 'text-ds-text hover:text-white'
+                        : 'text-ds-text-label hover:text-white'
                   }`}
                 >
                   <span
@@ -274,7 +276,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   >
                     <Icon size={17} />
                     {badgeCount > 0 && (
-                      <span className="absolute -right-2.5 -top-1.5 min-w-[14px] rounded-full bg-[#2E2E34] px-1 text-center font-ui-mono text-[9px] font-semibold leading-[14px] text-[#E4E4E7] ring-1 ring-[#0B0B0D]">
+                      <span className="absolute -right-2.5 -top-1.5 min-w-[16px] rounded-full border border-ds-border-subtle bg-ds-hover px-1 text-center font-ui-mono text-[10px] font-semibold leading-[14px] text-ds-text">
                         {badgeCount > 9 ? '9+' : badgeCount}
                       </span>
                     )}
@@ -290,7 +292,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={() => setDrawerOpen((open) => !open)}
             aria-label={drawerOpen ? 'Recolher painel de ferramentas' : 'Abrir painel de ferramentas'}
             title={drawerOpen ? 'Recolher painel' : 'Abrir painel'}
-            className="studio-press flex h-9 w-9 items-center justify-center rounded-xl text-[#8E8E93] hover:bg-[#1B1B1F] hover:text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-pointer"
+            className="studio-press studio-btn-secondary flex h-9 w-9 items-center justify-center rounded-xl"
           >
             {drawerOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
           </button>
@@ -299,6 +301,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Smooth Collapsible Light-Table Drawer */}
         <div
           aria-hidden={!drawerOpen}
+          inert={!drawerOpen}
           className={`overflow-hidden transition-[width,opacity] duration-300 studio-ease motion-reduce:transition-none ${
             drawerOpen
               ? 'w-52 lg:w-[280px] xl:w-[296px] opacity-100'
@@ -307,21 +310,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <div className="w-52 lg:w-[280px] xl:w-[296px] flex flex-col h-full overflow-hidden">
             {/* Drawer Header */}
-            <div className="px-4 py-3 border-b border-[#1F1F23] shrink-0">
+            <div className="px-4 py-3 border-b border-ds-divider shrink-0">
               <div key={activeTab} className="studio-panel-enter">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-semibold text-[#F4F4F5] tracking-tight">
+                  <h2 className="text-xs font-semibold text-ds-text tracking-tight">
                     {activeTab === 'media' && 'Fundo e mídia'}
                     {activeTab === 'text' && 'Texto'}
                     {activeTab === 'widgets' && 'Widgets'}
                     {activeTab === 'templates' && 'Templates'}
                     {activeTab === 'favorites' && 'Favoritos'}
                   </h2>
-                  <kbd className="rounded bg-[#18181B] px-1.5 py-0.5 font-ui-mono text-[10px] text-[#8E8E93] ring-1 ring-[#27272A]">
+                  <kbd className="rounded border border-ds-border-control bg-ds-control px-1.5 py-0.5 font-ui-mono text-[10px] text-ds-text-label">
                     {activeTabMeta.shortcut}
                   </kbd>
                 </div>
-                <p className="mt-1 text-[11px] text-[#8E8E93] leading-snug">
+                <p className="mt-1 text-[11px] text-ds-text-label leading-snug">
                   {activeTabMeta.subtitle}
                 </p>
               </div>
@@ -372,16 +375,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                     {/* Upload Controls + OS File Drop Zone */}
                     <div
-                      className={`space-y-2.5 rounded-xl transition-all duration-200 ${
+                      className={`space-y-2.5 rounded-xl transition-[background-color,padding] duration-200 ${
                         fileDragOver
-                          ? 'bg-[#1D1D22] p-2.5 ring-1 ring-[#F4F4F5]/70'
+                          ? 'bg-ds-control p-2.5 ring-2 ring-ds-accent'
                           : ''
                       }`}
                     >
-                      <div className="flex items-center justify-between text-[11px] font-medium text-[#A1A1AA]">
-                        <span>{fileDragOver ? 'Solte o arquivo para aplicar' : 'Sua mídia'}</span>
+                      <div className="flex items-center justify-between">
+                        <span className="studio-section-title">
+                          {fileDragOver ? 'Solte o arquivo para aplicar' : 'Sua mídia'}
+                        </span>
                         {!fileDragOver && (
-                          <span className="text-[10px] font-normal text-[#8E8E93]">
+                          <span className="text-[10px] font-normal text-ds-text-metadata">
                             ou arraste aqui
                           </span>
                         )}
@@ -393,43 +398,46 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           onPointerMove={trackSpecimenPointer}
                           onClick={() => imageInputRef.current?.click()}
                           title="Enviar imagem do computador (JPG, PNG, WEBP)"
-                          className="studio-specimen studio-press flex flex-col items-center justify-center gap-1.5 rounded-xl bg-[#18181B] py-3 px-2 text-xs font-medium text-[#E4E4E7] hover:bg-[#202025] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-pointer"
+                          className="studio-specimen studio-press studio-btn-secondary flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 px-1.5 text-xs"
                         >
-                          <Upload size={15} className="text-[#A1A1AA]" />
+                          <Upload size={15} className="text-ds-text-secondary" />
                           <span>Imagem</span>
+                          <span className="text-[10px] font-normal text-ds-text-metadata">JPG · PNG</span>
                         </button>
                         <button
                           type="button"
                           onPointerMove={trackSpecimenPointer}
                           onClick={() => videoInputRef.current?.click()}
                           title="Enviar vídeo do computador (MP4, WEBM, MOV)"
-                          className="studio-specimen studio-press flex flex-col items-center justify-center gap-1.5 rounded-xl bg-[#18181B] py-3 px-2 text-xs font-medium text-[#E4E4E7] hover:bg-[#202025] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-pointer"
+                          className="studio-specimen studio-press studio-btn-secondary flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 px-1.5 text-xs"
                         >
-                          <Film size={15} className="text-[#A1A1AA]" />
+                          <Film size={15} className="text-ds-text-secondary" />
                           <span>Vídeo</span>
+                          <span className="text-[10px] font-normal text-ds-text-metadata">MP4 · MOV</span>
                         </button>
                         <button
                           type="button"
                           onPointerMove={trackSpecimenPointer}
                           onClick={onOpenPhoneUpload}
                           title="Enviar foto ou vídeo do celular via QR Code"
-                          className="studio-specimen studio-press flex flex-col items-center justify-center gap-1.5 rounded-xl bg-[#18181B] py-3 px-2 text-xs font-medium text-[#E4E4E7] hover:bg-[#202025] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-pointer"
+                          className="studio-specimen studio-press studio-btn-secondary flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 px-1.5 text-xs"
                         >
-                          <QrCode size={15} className="text-[#A1A1AA]" />
+                          <QrCode size={15} className="text-ds-text-secondary" />
                           <span>Celular</span>
+                          <span className="text-[10px] font-normal text-ds-text-metadata">QR Code</span>
                         </button>
                       </div>
 
                       {(background.type === 'image' || background.type === 'video') &&
                         background.mediaUrl && (
-                          <div className="studio-panel-enter flex items-center justify-between gap-2 rounded-xl bg-[#18181B] px-3 py-2 text-xs">
+                          <div className="studio-panel-enter flex items-center justify-between gap-2 rounded-xl border border-ds-border-subtle bg-ds-control px-3 py-2 text-xs">
                             <div className="flex items-center gap-2 min-w-0">
                               {background.type === 'video' ? (
-                                <Film size={13} className="shrink-0 text-[#A1A1AA]" />
+                                <Film size={13} className="shrink-0 text-ds-text-label" />
                               ) : (
-                                <ImageIcon size={13} className="shrink-0 text-[#A1A1AA]" />
+                                <ImageIcon size={13} className="shrink-0 text-ds-text-label" />
                               )}
-                              <span className="truncate text-[#E4E4E7]">
+                              <span className="truncate text-ds-text-secondary">
                                 {background.mediaName || 'Mídia ativa'}
                               </span>
                             </div>
@@ -447,7 +455,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               }
                               aria-label="Remover mídia de fundo"
                               title="Remover mídia de fundo"
-                              className="shrink-0 rounded p-1 text-[#A1A1AA] hover:bg-[#27272A] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ds-text-label hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent transition-colors cursor-pointer"
                             >
                               <X size={13} />
                             </button>
@@ -457,10 +465,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                     {/* Preset Backgrounds with Live Artboard Hover Preview */}
                     <div
-                      className="space-y-3 border-t border-[#1F1F23] pt-5"
+                      className="space-y-3 border-t border-ds-divider pt-5"
                       onPointerLeave={() => onPreviewBackground(null)}
                     >
-                      <div className="text-[11px] font-medium text-[#A1A1AA]">
+                      <div className="studio-section-title">
                         Fundos prontos
                       </div>
 
@@ -503,10 +511,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   onUpdateBackground(scenePatch);
                                 }}
                                 title={photo.name}
-                                className={`group relative aspect-[9/14] overflow-hidden rounded-xl transition-shadow duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7] ${
+                                className={`group relative aspect-[9/14] overflow-hidden rounded-xl transition-shadow duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent ${
                                   isSelected
-                                    ? 'ring-2 ring-[#F4F4F5]'
-                                    : 'ring-1 ring-[#27272A] hover:ring-[#71717A]'
+                                    ? 'ring-2 ring-ds-accent ring-offset-2 ring-offset-ds-panel'
+                                    : 'ring-1 ring-ds-border-control hover:ring-ds-border-hover'
                                 }`}
                               >
                                 <img
@@ -515,8 +523,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   referrerPolicy="no-referrer"
                                   className="h-full w-full object-cover transition-transform duration-300 studio-ease group-hover:scale-105 group-active:scale-[0.98]"
                                 />
-                                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent p-1.5">
-                                  <span className="block truncate text-[10px] font-medium text-[#F4F4F5]">
+                                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-1.5">
+                                  <span className="block truncate text-[10px] font-medium text-ds-text">
                                     {photo.name.split(' ')[0]}
                                   </span>
                                 </div>
@@ -547,10 +555,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   onPreviewBackground(null);
                                   onUpdateBackground(gradPatch);
                                 }}
-                                className={`studio-specimen group relative h-14 rounded-xl overflow-hidden text-left transition-shadow duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7] ${
+                                className={`studio-specimen group relative h-14 rounded-xl overflow-hidden text-left transition-shadow duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent ${
                                   isSelected
-                                    ? 'ring-2 ring-[#F4F4F5]'
-                                    : 'ring-1 ring-[#27272A] hover:ring-[#71717A]'
+                                    ? 'ring-2 ring-ds-accent ring-offset-2 ring-offset-ds-panel'
+                                    : 'ring-1 ring-ds-border-control hover:ring-ds-border-hover'
                                 }`}
                               >
                                 <span
@@ -558,8 +566,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   className="absolute inset-0 transition-transform duration-300 studio-ease group-hover:scale-105"
                                   style={{ background: grad.value }}
                                 />
-                                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-2 py-1">
-                                  <span className="text-[10px] font-medium text-[#F4F4F5]">
+                                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-2 py-1">
+                                  <span className="text-[10px] font-medium text-ds-text">
                                     {grad.name}
                                   </span>
                                 </div>
@@ -593,14 +601,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     onPreviewBackground(null);
                                     onUpdateBackground(colorPatch);
                                   }}
-                                  className="group relative h-9 rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
+                                  className="group relative h-9 rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent"
                                 >
                                   <span
                                     aria-hidden="true"
                                     className={`block h-full w-full rounded-lg transition-transform duration-150 studio-ease group-hover:scale-105 group-active:scale-95 ${
                                       isSelected
-                                        ? 'ring-2 ring-[#FFFFFF] ring-offset-2 ring-offset-[#111113]'
-                                        : 'ring-1 ring-[#2E2E34]'
+                                        ? 'ring-2 ring-ds-accent ring-offset-2 ring-offset-ds-panel'
+                                        : 'ring-1 ring-ds-border-control hover:ring-ds-border-hover'
                                     }`}
                                     style={{ backgroundColor: c.value }}
                                   />
@@ -608,10 +616,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               );
                             })}
                           </div>
-                          <label className="studio-specimen flex items-center justify-between rounded-xl bg-[#18181B] px-3 py-2 text-xs text-[#D4D4D8] hover:bg-[#222226] transition-colors cursor-pointer">
+                          <label className="studio-specimen studio-btn-secondary flex items-center justify-between rounded-xl px-3 py-2 text-xs focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ds-accent">
                             <span>Cor personalizada</span>
                             <input
                               type="color"
+                              aria-label="Cor personalizada do fundo"
                               value={background.color}
                               onChange={(e) =>
                                 onUpdateBackground({
@@ -619,7 +628,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   color: e.target.value,
                                 })
                               }
-                              className="h-5 w-6 rounded border border-[#3F3F46] bg-transparent cursor-pointer"
+                              className="h-5 w-6 rounded border border-ds-border-control bg-transparent cursor-pointer"
                             />
                           </label>
                         </div>
@@ -634,14 +643,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <button
                       type="button"
                       onClick={() => onAddText('clean')}
-                      className="studio-press w-full flex items-center justify-center gap-2 rounded-xl bg-[#F4F4F5] py-2.5 px-4 text-xs font-semibold text-[#09090B] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4E4E7] cursor-pointer"
+                      className="studio-press studio-btn-primary w-full flex items-center justify-center gap-2 rounded-xl py-2.5 px-4 text-xs"
                     >
                       <Plus size={15} strokeWidth={2.4} />
                       <span>Adicionar texto</span>
                     </button>
 
-                    <div className="space-y-3 border-t border-[#1F1F23] pt-5">
-                      <div className="text-[11px] font-medium text-[#A1A1AA]">
+                    <div className="space-y-3 border-t border-ds-divider pt-5">
+                      <div className="studio-section-title">
                         Estilos rápidos
                       </div>
 
@@ -661,9 +670,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             }
                             onDragEnd={endItemDrag}
                             onClick={() => onAddText(preset.id)}
-                            className="studio-specimen studio-press w-full overflow-hidden rounded-xl bg-[#18181B] text-left hover:bg-[#202025] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-grab active:cursor-grabbing group"
+                            className="studio-specimen studio-press studio-btn-secondary w-full overflow-hidden rounded-xl text-left cursor-grab active:cursor-grabbing group"
                           >
-                            <div className="flex h-14 items-center justify-center bg-[#0B0B0D] px-3 overflow-hidden">
+                            <div className="flex h-14 items-center justify-center border-b border-ds-divider bg-ds-well px-3 overflow-hidden">
                               <div className="transition-transform duration-200 studio-ease group-hover:scale-[1.04]">
                                 {preset.id === 'clean' && (
                                   <span
@@ -721,17 +730,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             </div>
                             <div className="flex items-center justify-between gap-2 px-3 py-2.5">
                               <div className="min-w-0">
-                                <div className="text-xs font-medium text-[#F4F4F5] truncate">
+                                <div className="text-xs font-medium text-ds-text truncate">
                                   {preset.name}
                                 </div>
-                                <p className="mt-0.5 text-[11px] text-[#8E8E93] truncate">
+                                <p className="mt-0.5 text-[11px] text-ds-text-label truncate">
                                   {preset.description}
                                 </p>
                               </div>
                               <GripVertical
                                 size={14}
                                 aria-hidden="true"
-                                className="shrink-0 text-[#71717A] opacity-0 group-hover:opacity-100 transition-opacity"
+                                className="shrink-0 text-ds-text-metadata group-hover:text-ds-text transition-colors"
                               />
                             </div>
                           </button>
@@ -752,10 +761,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           desc: 'Hora atual automática ou manual.',
                           icon: Clock,
                           preview: (
-                            <div className="flex items-center gap-1.5 font-ui-mono text-sm font-bold text-[#F4F4F5]">
-                              <span className="rounded bg-[#222226] px-2 py-1">06</span>
-                              <span className="opacity-60">:</span>
-                              <span className="rounded bg-[#222226] px-2 py-1">26</span>
+                            <div className="flex items-center gap-1.5 font-ui-mono text-sm font-bold text-ds-text">
+                              <span className="rounded border border-ds-border-subtle bg-ds-control px-2 py-1">06</span>
+                              <span className="text-ds-text-label">:</span>
+                              <span className="rounded border border-ds-border-subtle bg-ds-control px-2 py-1">26</span>
                             </div>
                           ),
                         },
@@ -767,7 +776,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           preview: (
                             <div className="flex items-center gap-2">
                               <CheckCircle2 size={20} className="shrink-0 text-green-400" />
-                              <span className="text-[11px] font-bold text-[#F4F4F5]">
+                              <span className="text-[11px] font-bold text-ds-text">
                                 Treino concluído!
                               </span>
                             </div>
@@ -779,7 +788,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           desc: 'Selo @usuário ou pino de localização.',
                           icon: AtSign,
                           preview: (
-                            <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#222226] px-3 py-1.5 text-[11px] font-semibold text-[#F4F4F5]">
+                            <div className="inline-flex items-center gap-1.5 rounded-lg border border-ds-border-subtle bg-ds-control px-3 py-1.5 text-[11px] font-semibold text-ds-text">
                               <span>@seu.perfil</span>
                             </div>
                           ),
@@ -790,7 +799,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           desc: 'Checklist com título e progresso.',
                           icon: ListChecks,
                           preview: (
-                            <div className="flex items-center gap-2 text-[11px] text-[#F4F4F5]">
+                            <div className="flex items-center gap-2 text-[11px] text-ds-text">
                               <ListChecks size={16} className="text-green-400 shrink-0" />
                               <span className="font-semibold">3/4 tarefas</span>
                             </div>
@@ -803,17 +812,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           icon: Target,
                           preview: (
                             <div className="flex flex-col items-center gap-1.5">
-                              <div className="flex items-baseline gap-1 font-ui-mono text-[#F4F4F5]">
-                                <span className="text-[10px] font-sans text-[#A1A1AA]">dia</span>
+                              <div className="flex items-baseline gap-1 font-ui-mono text-ds-text">
+                                <span className="text-[10px] font-sans text-ds-text-label">dia</span>
                                 <span className="text-sm font-bold leading-none">4</span>
-                                <span className="text-[11px] text-[#A1A1AA]">/21</span>
+                                <span className="text-[11px] text-ds-text-label">/21</span>
                               </div>
                               <div className="flex items-center gap-1">
                                 {[true, true, true, true, false, false, false].map((done, idx) => (
                                   <span
                                     key={idx}
                                     className={`h-2 w-2 rounded-[2px] ${
-                                      done ? 'bg-green-400' : 'bg-[#27272A]'
+                                      done ? 'bg-green-400' : 'bg-ds-border-subtle'
                                     }`}
                                   />
                                 ))}
@@ -839,9 +848,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           }
                           onDragEnd={endItemDrag}
                           onClick={() => onAddWidget(item.type)}
-                          className="studio-specimen studio-press w-full overflow-hidden rounded-xl bg-[#18181B] text-left hover:bg-[#202025] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-grab active:cursor-grabbing group"
+                          className="studio-specimen studio-press studio-btn-secondary w-full overflow-hidden rounded-xl text-left cursor-grab active:cursor-grabbing group"
                         >
-                          <div className="flex h-16 items-center justify-center bg-[#0B0B0D] px-3">
+                          <div className="flex h-16 items-center justify-center border-b border-ds-divider bg-ds-well px-3">
                             <div className="transition-transform duration-200 studio-ease group-hover:scale-[1.04]">
                               {item.preview}
                             </div>
@@ -849,19 +858,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <div className="flex items-center justify-between gap-2 px-3 py-2.5">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <Icon size={13} className="text-[#A1A1AA] shrink-0" />
-                                <span className="text-xs font-medium text-[#F4F4F5] truncate">
+                                <Icon size={13} className="text-ds-text-muted shrink-0" />
+                                <span className="text-xs font-medium text-ds-text truncate">
                                   {item.title}
                                 </span>
                               </div>
-                              <p className="mt-0.5 text-[11px] text-[#8E8E93] truncate">
+                              <p className="mt-0.5 text-[11px] text-ds-text-label truncate">
                                 {item.desc}
                               </p>
                             </div>
                             <GripVertical
                               size={14}
                               aria-hidden="true"
-                              className="shrink-0 text-[#71717A] opacity-0 group-hover:opacity-100 transition-opacity"
+                              className="shrink-0 text-ds-text-metadata group-hover:text-ds-text transition-colors"
                             />
                           </div>
                         </button>
@@ -879,38 +888,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           type="button"
                           onPointerMove={trackSpecimenPointer}
                           onClick={() => setSaveFormOpen(true)}
-                          className="studio-specimen studio-press flex w-full items-center justify-center gap-2 rounded-xl bg-[#18181B] py-2.5 px-3 text-xs font-medium text-[#E4E4E7] hover:bg-[#202025] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-pointer"
+                          className="studio-specimen studio-press studio-btn-secondary flex w-full items-center justify-center gap-2 rounded-xl py-2.5 px-3 text-xs"
                         >
-                          <BookmarkPlus size={14} className="text-[#A1A1AA]" />
+                          <BookmarkPlus size={14} className="text-ds-text-secondary" />
                           <span>{savedFeedback ? 'Template salvo!' : 'Salvar tela como template'}</span>
                         </button>
                       ) : (
                         <form
                           onSubmit={handleSaveTemplateSubmit}
-                          className="studio-panel-enter rounded-xl bg-[#18181B] p-3 space-y-2.5"
+                          className="studio-panel-enter rounded-xl border border-ds-border-control bg-ds-control p-3 space-y-2.5"
                         >
-                          <div className="flex items-center justify-between text-xs font-medium text-[#F4F4F5]">
+                          <div className="flex items-center justify-between text-xs font-medium text-ds-text">
                             <span>Salvar tela atual</span>
                             <button
                               type="button"
                               onClick={() => setSaveFormOpen(false)}
                               aria-label="Fechar formulário"
-                              className="rounded p-0.5 text-[#8E8E93] hover:text-[#F4F4F5] cursor-pointer"
+                              className="flex h-7 w-7 items-center justify-center rounded-md text-ds-text-label hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
                             >
                               <X size={13} />
                             </button>
                           </div>
                           <input
                             type="text"
+                            aria-label="Nome do template"
                             autoFocus
                             value={templateName}
                             onChange={(e) => setTemplateName(e.target.value)}
                             placeholder="Nome do template..."
-                            className="w-full rounded-lg bg-[#0F0F11] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] placeholder-[#8E8E93] focus:border-[#52525B] focus:outline-none"
+                            className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs"
                           />
                           <button
                             type="submit"
-                            className="studio-press w-full rounded-lg bg-[#27272A] py-1.5 text-xs font-semibold text-[#F4F4F5] hover:bg-[#323238] cursor-pointer"
+                            className="studio-press studio-btn-primary w-full rounded-lg py-1.5 text-xs"
                           >
                             Salvar template
                           </button>
@@ -919,8 +929,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </div>
 
                     {/* Built-in Templates */}
-                    <div className="space-y-2.5 border-t border-[#1F1F23] pt-5">
-                      <div className="text-[11px] font-medium text-[#A1A1AA]">
+                    <div className="space-y-2.5 border-t border-ds-divider pt-5">
+                      <div className="studio-section-title">
                         Prontos
                       </div>
                       <div className="space-y-2">
@@ -943,17 +953,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               type="button"
                               onPointerMove={trackSpecimenPointer}
                               onClick={() => onApplyTemplate(tpl)}
-                              className="studio-specimen studio-press group w-full flex items-center gap-3 rounded-xl bg-[#18181B] p-2.5 text-left hover:bg-[#202025] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-pointer"
+                              className="studio-specimen studio-press studio-btn-secondary group w-full flex items-center gap-3 rounded-xl p-2.5 text-left"
                             >
                               <div
-                                className="h-14 w-9 shrink-0 rounded-md ring-1 ring-white/10 transition-transform duration-200 studio-ease group-hover:scale-[1.04]"
+                                className="h-14 w-9 shrink-0 rounded-md ring-1 ring-white/20 transition-transform duration-200 studio-ease group-hover:scale-[1.04]"
                                 style={bgStyle}
                               />
                               <div className="min-w-0 flex-1">
-                                <div className="text-xs font-medium text-[#F4F4F5] truncate">
+                                <div className="text-xs font-medium text-ds-text truncate">
                                   {tpl.name}
                                 </div>
-                                <div className="text-[11px] text-[#8E8E93] mt-0.5 truncate">
+                                <div className="text-[11px] text-ds-text-label mt-0.5 truncate">
                                   {tpl.subtitle}
                                 </div>
                               </div>
@@ -964,18 +974,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </div>
 
                     {/* Saved Templates */}
-                    <div className="space-y-2.5 border-t border-[#1F1F23] pt-5">
+                    <div className="space-y-2.5 border-t border-ds-divider pt-5">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-medium text-[#A1A1AA]">
+                        <span className="studio-section-title">
                           Salvos por você
                         </span>
-                        <span className="font-ui-mono text-[11px] text-[#8E8E93]">
+                        <span className="font-ui-mono text-[11px] text-ds-text-label">
                           {customTemplates.length}
                         </span>
                       </div>
 
                       {customTemplates.length === 0 ? (
-                        <p className="text-xs leading-relaxed text-[#8E8E93]">
+                        <p className="text-xs leading-relaxed text-ds-text-label">
                           Salve um layout acima para reutilizá-lo quando precisar.
                         </p>
                       ) : (
@@ -997,22 +1007,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               <div
                                 key={tpl.id}
                                 onPointerMove={trackSpecimenPointer}
-                                className="studio-specimen group flex items-center gap-2 rounded-xl bg-[#18181B] p-2 hover:bg-[#202025] transition-colors"
+                                className="studio-specimen group flex items-center gap-2 rounded-xl border border-ds-border-control bg-ds-control p-2 hover:bg-ds-hover hover:border-ds-border-hover transition-colors"
                               >
                                 <button
                                   type="button"
                                   onClick={() => onApplyTemplate(tpl)}
-                                  className="flex flex-1 items-center gap-2.5 text-left min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7] rounded-md"
+                                  className="flex flex-1 items-center gap-2.5 text-left min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-ds-accent rounded-md"
                                 >
                                   <div
-                                    className="h-11 w-7 shrink-0 rounded ring-1 ring-white/10"
+                                    className="h-11 w-7 shrink-0 rounded ring-1 ring-white/20"
                                     style={bgStyle}
                                   />
                                   <div className="min-w-0">
-                                    <div className="text-xs font-medium text-[#F4F4F5] truncate">
+                                    <div className="text-xs font-medium text-ds-text truncate">
                                       {tpl.name}
                                     </div>
-                                    <div className="text-[11px] text-[#8E8E93] truncate">
+                                    <div className="text-[11px] text-ds-text-label truncate">
                                       {tpl.subtitle}
                                     </div>
                                   </div>
@@ -1022,7 +1032,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   onClick={() => onDeleteTemplate(tpl.id)}
                                   aria-label={`Excluir template ${tpl.name}`}
                                   title="Excluir template"
-                                  className="shrink-0 rounded-md p-1.5 text-[#8E8E93] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[#2E2E34] hover:text-[#FCA5A5] transition-all cursor-pointer"
+                                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ds-text-metadata hover:bg-ds-danger-bg hover:text-ds-danger-text focus-visible:outline-2 focus-visible:outline-ds-accent transition-colors cursor-pointer"
                                 >
                                   <Trash2 size={13} />
                                 </button>
@@ -1070,7 +1080,7 @@ function FavoritesList({
 
   if (!favorites.length) {
     return (
-      <p className="text-xs leading-relaxed text-[#A1A1AA]">
+      <p className="text-xs leading-relaxed text-ds-text-label">
         Selecione um texto ou widget no story e clique na estrela no inspetor para salvar aqui.
       </p>
     );
@@ -1103,23 +1113,23 @@ function FavoritesList({
                 })
               }
               onDragEnd={onDragEndItem}
-              className="studio-specimen group flex items-center gap-1 rounded-xl bg-[#18181B] p-1.5 hover:bg-[#202025] transition-colors cursor-grab active:cursor-grabbing"
+              className="studio-specimen group flex items-center gap-1 rounded-xl border border-ds-border-control bg-ds-control p-1.5 hover:bg-ds-hover hover:border-ds-border-hover transition-colors cursor-grab active:cursor-grabbing"
             >
               <button
                 type="button"
                 onClick={() => onInsert(favorite)}
                 title={`${name} · Clique ou arraste para a tela`}
                 aria-label={`Inserir ${name}`}
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 text-left text-xs text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-grab active:cursor-grabbing"
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 text-left text-xs text-ds-text focus-visible:outline-2 focus-visible:outline-ds-accent cursor-grab active:cursor-grabbing"
               >
-                <Icon size={15} className="shrink-0 text-[#A1A1AA]" />
+                <Icon size={15} className="shrink-0 text-ds-text-muted" />
                 <span className="truncate">{name}</span>
               </button>
               <button
                 type="button"
                 aria-label={`Remover dos favoritos: ${name}`}
                 onClick={async () => setRemoveFailed(!await onRemove(favorite.id))}
-                className="shrink-0 rounded-md p-1.5 text-[#8E8E93] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[#2E2E34] hover:text-[#FCA5A5] transition-all cursor-pointer"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ds-text-metadata hover:bg-ds-danger-bg hover:text-ds-danger-text focus-visible:outline-2 focus-visible:outline-ds-accent transition-colors cursor-pointer"
               >
                 <Trash2 size={13} />
               </button>
@@ -1127,7 +1137,7 @@ function FavoritesList({
           );
         })}
       </ul>
-      {removeFailed && <p role="status" className="mt-2 text-xs text-[#FCA5A5]">O navegador não conseguiu remover o favorito.</p>}
+      {removeFailed && <p role="status" className="mt-2 text-xs text-ds-danger-text">O navegador não conseguiu remover o favorito.</p>}
     </>
   );
 }

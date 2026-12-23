@@ -47,6 +47,7 @@ interface CanvasStageProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   backgroundRect?: BackgroundRect;
   onBeginBackgroundMove?: () => FramingGesture;
+  onExitBackgroundMove?: () => void;
   onBackgroundMediaSize: (size: MediaSize) => void;
   onBackgroundVideoDuration?: (duration: number) => void;
   onEffectiveScaleChange: (scale: number) => void;
@@ -263,6 +264,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   videoRef,
   backgroundRect,
   onBeginBackgroundMove,
+  onExitBackgroundMove,
   onBackgroundMediaSize,
   onBackgroundVideoDuration,
   onEffectiveScaleChange,
@@ -467,13 +469,23 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       setRotatingAngle(null);
     };
 
+    const handleBlur = () => {
+      if (!interactionRef.current) return;
+      interactionRef.current = null;
+      setSnapGuideX(null);
+      setSnapGuideY(null);
+      setRotatingAngle(null);
+    };
+
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('blur', handleBlur);
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('blur', handleBlur);
     };
   }, [artboardRef, scale, formatId, maxLayerWidth, onUpdateLayer, onRecordSnapshot]);
 
@@ -488,6 +500,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
 
     if (layer.locked || editingLayerId === layer.id) return;
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignora captura quando o elemento não suporta ou perdeu o foco.
+    }
 
     const bounds = artboardRef.current && measureLayerBounds(artboardRef.current, doc.layers);
     const source = bounds?.get(layer.id);
@@ -553,6 +571,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const startRotate = (e: React.PointerEvent, layer: Layer) => {
     if (e.button !== 0 || layer.locked || interactionRef.current) return;
     e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignora captura quando o ponteiro não está ativo.
+    }
     const pt = clientToLogical(e.clientX, e.clientY);
     const startAngle =
       (Math.atan2(pt.y - layer.y, pt.x - layer.x) * 180) / Math.PI;
@@ -669,21 +692,44 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       {!isExporting && isPreviewingBackground && (
         <div
           data-export-ignore="true"
-          className="studio-panel-enter pointer-events-none absolute top-4 left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 rounded-full border border-white/15 bg-[#111113]/90 px-3 py-1 text-[11px] font-medium text-[#F4F4F5] shadow-xl backdrop-blur-md"
+          className="studio-panel-enter pointer-events-none absolute top-4 left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 rounded-full border border-ds-border-control bg-ds-elevated/95 px-3 py-1 text-[11px] font-medium text-ds-text shadow-xl backdrop-blur-md"
         >
-          <span className="h-1.5 w-1.5 rounded-full bg-[#F4F4F5]" aria-hidden="true" />
+          <span className="h-1.5 w-1.5 rounded-full bg-ds-accent" aria-hidden="true" />
           <span>Prévia ao vivo · Clique para aplicar</span>
+        </div>
+      )}
+
+      {/* Floating Background Framing Banner (Non-exportable) */}
+      {!isExporting && Boolean(onBeginBackgroundMove) && (
+        <div
+          data-export-ignore="true"
+          onPointerDown={(e) => e.stopPropagation()}
+          className="studio-panel-enter absolute top-4 left-1/2 z-40 -translate-x-1/2 flex items-center gap-2.5 rounded-full border border-ds-accent-border bg-ds-accent-bg px-3 py-1 text-[11px] font-medium text-ds-text shadow-xl"
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-ds-accent" aria-hidden="true" />
+          <span>Arraste o fundo para enquadrar · Esc</span>
+          {onExitBackgroundMove && (
+            <button
+              type="button"
+              onClick={onExitBackgroundMove}
+              className="rounded-full bg-ds-text px-2 py-0.5 text-[10px] font-semibold text-ds-canvas hover:bg-white focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
+            >
+              Concluir
+            </button>
+          )}
         </div>
       )}
 
       {/* Scaled Artboard Wrapper */}
       <div
-        className={`studio-stage-enter relative shrink-0 shadow-[0_30px_90px_rgba(0,0,0,0.75)] transition-shadow duration-200 ${
+        className={`studio-stage-enter relative shrink-0 shadow-[0_30px_90px_rgba(0,0,0,0.8)] transition-shadow duration-200 ${
           dropPoint
-            ? 'ring-2 ring-[#F4F4F5]'
-            : draggingItem
-              ? 'ring-2 ring-white/35 studio-drop-ring'
-              : 'ring-1 ring-white/10'
+            ? 'ring-2 ring-ds-accent'
+            : onBeginBackgroundMove
+              ? 'ring-2 ring-ds-accent'
+              : draggingItem
+                ? 'ring-2 ring-ds-accent/70 studio-drop-ring'
+                : 'ring-1 ring-white/25'
         }`}
         style={{
           width: `${canvasWidth * scale}px`,
@@ -788,12 +834,26 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           {doc.layers.map((layer) => {
             if (!layer.visible) return null;
             const isSelected = !isExporting && selectedLayerIds.includes(layer.id);
+            const isReferenceAnchor = isSelected && selectedLayerIds.length > 1 && selectedLayerIds[0] === layer.id;
             const isEditing = !isExporting && editingLayerId === layer.id;
             return (
               <div
                 key={layer.id}
                 data-layer-id={layer.id}
                 ref={selectedLayerId === layer.id ? selectedLayerRef : undefined}
+                tabIndex={isEditing ? undefined : 0}
+                aria-label={`Camada: ${layer.name}`}
+                onKeyDown={(e) => {
+                  if (isEditing) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectLayer(layer.id, e.shiftKey);
+                  } else if (e.key === 'F2' && !layer.locked) {
+                    e.preventDefault();
+                    onSelectLayer(layer.id);
+                    onStartEditing(layer.id);
+                  }
+                }}
                 onPointerDown={(e) => startDrag(e, layer)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
@@ -850,8 +910,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     data-export-ignore="true"
                     className="studio-select-enter pointer-events-none absolute inset-0"
                     style={{
-                      outline: `${1.4 * handleInvScale}px solid #FFFFFF`,
-                      boxShadow: `0 0 0 ${Math.max(1.5, 1.2 * handleInvScale)}px rgba(0,0,0,0.6)`,
+                      outline: `${1.4 * handleInvScale}px solid ${isReferenceAnchor ? '#5FBDF0' : '#FFFFFF'}`,
+                      boxShadow: `0 0 0 ${Math.max(1.5, 1.2 * handleInvScale)}px rgba(0,0,0,0.72)`,
                     }}
                   >
                     {/* Top Rotation Stem & Handle */}
@@ -869,13 +929,22 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           type="button"
                           aria-label="Rotacionar camada"
                           onPointerDown={(e) => startRotate(e, layer)}
+                          onKeyDown={(e) => {
+                            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const step = e.shiftKey ? 15 : 5;
+                            const delta = e.key === 'ArrowRight' ? step : -step;
+                            const next = ((((layer.rotation + delta + 180) % 360) + 360) % 360) - 180;
+                            onUpdateLayer(layer.id, { rotation: next }, true);
+                          }}
                           style={{
                             bottom: `calc(100% + ${26 * handleInvScale}px)`,
                             width: `${24 * handleInvScale}px`,
                             height: `${24 * handleInvScale}px`,
                             borderWidth: `${Math.max(2, 1.6 * handleInvScale)}px`,
                           }}
-                          className="pointer-events-auto absolute left-1/2 -translate-x-1/2 flex touch-none items-center justify-center rounded-full bg-[#111113] border-white text-white shadow-md hover:scale-110 transition-transform cursor-grab active:cursor-grabbing"
+                          className="pointer-events-auto absolute left-1/2 -translate-x-1/2 flex touch-none items-center justify-center rounded-full bg-ds-panel border-white text-white shadow-md hover:scale-110 focus-visible:outline-2 focus-visible:outline-ds-accent transition-transform cursor-grab active:cursor-grabbing"
                         >
                           <RotateCw size={12 * handleInvScale} strokeWidth={2.4} />
                         </button>
@@ -960,9 +1029,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               className="pointer-events-none absolute inset-0 z-40"
             >
               {dropPoint.isFile ? (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/45 backdrop-blur-[2px]">
+                <div className="absolute inset-0 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
                   <div
-                    className="rounded-2xl border border-white/30 bg-[#111113]/95 text-[#F4F4F5] font-medium shadow-2xl"
+                    className="rounded-2xl border border-ds-accent-border bg-ds-elevated/95 text-ds-text font-medium shadow-2xl"
                     style={{
                       padding: `${12 * handleInvScale}px ${18 * handleInvScale}px`,
                       fontSize: `${13 * handleInvScale}px`,
@@ -974,15 +1043,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               ) : (
                 <>
                   <div
-                    className="absolute inset-y-0 -translate-x-1/2 bg-white/30"
+                    className="absolute inset-y-0 -translate-x-1/2 bg-ds-accent/55"
                     style={{ left: dropPoint.x, width: `${Math.max(1.5, 1.2 * handleInvScale)}px` }}
                   />
                   <div
-                    className="absolute inset-x-0 -translate-y-1/2 bg-white/30"
+                    className="absolute inset-x-0 -translate-y-1/2 bg-ds-accent/55"
                     style={{ top: dropPoint.y, height: `${Math.max(1.5, 1.2 * handleInvScale)}px` }}
                   />
                   <div
-                    className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-white bg-[#09090B]/90 shadow-lg"
+                    className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-ds-accent bg-ds-canvas/95 shadow-lg"
                     style={{
                       left: dropPoint.x,
                       top: dropPoint.y,
@@ -992,7 +1061,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     }}
                   />
                   <div
-                    className="absolute -translate-x-1/2 rounded-full border border-white/25 bg-[#09090B]/95 font-ui-mono text-[#F4F4F5] whitespace-nowrap shadow-xl"
+                    className="absolute -translate-x-1/2 rounded-full border border-ds-accent-border bg-ds-canvas/95 font-ui-mono text-ds-text whitespace-nowrap shadow-xl"
                     style={{
                       left: dropPoint.x,
                       top: dropPoint.y + 26 * handleInvScale,
@@ -1018,48 +1087,48 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             >
               {/* Top Instagram/WhatsApp Header Safe Zone */}
               <div
-                className={`h-[250px] bg-black/35 border-b-2 border-dashed border-white/45 px-10 pt-10 transition-transform duration-300 studio-ease motion-reduce:transition-none ${
+                className={`h-[250px] bg-black/70 border-b-2 border-dashed border-white/65 px-10 pt-10 transition-transform duration-300 studio-ease motion-reduce:transition-none ${
                   showSafeArea ? 'translate-y-0' : '-translate-y-10'
                 }`}
               >
                 {/* Story progress bars */}
                 <div className="flex gap-2">
-                  <div className="h-[6px] flex-1 rounded-full bg-white/75" />
-                  <div className="h-[6px] flex-1 rounded-full bg-white/30" />
-                  <div className="h-[6px] flex-1 rounded-full bg-white/30" />
+                  <div className="h-[6px] flex-1 rounded-full bg-white/85" />
+                  <div className="h-[6px] flex-1 rounded-full bg-white/40" />
+                  <div className="h-[6px] flex-1 rounded-full bg-white/40" />
                 </div>
                 {/* Profile row */}
                 <div className="mt-7 flex items-center justify-between">
                   <div className="flex items-center gap-5">
-                    <div className="h-[78px] w-[78px] rounded-full bg-white/20 border-2 border-white/40" />
+                    <div className="h-[78px] w-[78px] rounded-full bg-white/25 border-2 border-white/55" />
                     <div>
-                      <div className="text-[30px] font-semibold text-white/80">
+                      <div className="text-[30px] font-semibold text-[#F4F4F5]">
                         seu.perfil
                       </div>
-                      <div className="text-[22px] text-white/50">
+                      <div className="text-[22px] text-[#E4E4E7]">
                         Zona superior · Avatar e barra de tempo
                       </div>
                     </div>
                   </div>
-                  <X size={48} className="text-white/65" />
+                  <X size={48} className="text-[#E4E4E7]" />
                 </div>
               </div>
 
               {/* Bottom Message Reply Safe Zone */}
               <div
-                className={`h-[270px] bg-black/35 border-t-2 border-dashed border-white/45 px-10 pb-12 pt-8 flex flex-col justify-between transition-transform duration-300 studio-ease motion-reduce:transition-none ${
+                className={`h-[270px] bg-black/70 border-t-2 border-dashed border-white/65 px-10 pb-12 pt-8 flex flex-col justify-between transition-transform duration-300 studio-ease motion-reduce:transition-none ${
                   showSafeArea ? 'translate-y-0' : 'translate-y-10'
                 }`}
               >
-                <div className="text-center text-[22px] text-white/55 tracking-wide">
+                <div className="text-center text-[22px] text-[#E4E4E7] tracking-wide">
                   Zona inferior · Campo de resposta (evite textos aqui)
                 </div>
                 <div className="flex items-center gap-6">
-                  <div className="flex-1 h-[96px] rounded-full border-2 border-white/45 px-8 flex items-center text-[28px] text-white/60">
+                  <div className="flex-1 h-[96px] rounded-full border-2 border-white/60 px-8 flex items-center text-[28px] text-[#F4F4F5]">
                     Enviar mensagem...
                   </div>
-                  <Heart size={48} className="text-white/65 shrink-0" />
-                  <Send size={46} className="text-white/65 shrink-0" />
+                  <Heart size={48} className="text-[#E4E4E7] shrink-0" />
+                  <Send size={46} className="text-[#E4E4E7] shrink-0" />
                 </div>
               </div>
             </div>
@@ -1078,13 +1147,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       {hasVideo && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="studio-panel-enter mt-4 flex items-center gap-3 rounded-xl bg-[#141417]/95 border border-[#27272A] px-3.5 py-2 shadow-2xl backdrop-blur-md w-[360px] max-w-full"
+          className="studio-panel-enter studio-popover-surface mt-4 flex items-center gap-3 rounded-xl px-3.5 py-2 w-[360px] max-w-full"
         >
           <button
             type="button"
             onClick={togglePlayPause}
             aria-label={isPlaying ? 'Pausar vídeo' : 'Reproduzir vídeo'}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#F4F4F5] text-[#09090B] hover:bg-white transition-colors cursor-pointer"
+            className="studio-btn-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors"
           >
             {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
           </button>
@@ -1093,7 +1162,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             {videoWindow?.hasTrim && duration > 0 && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute h-1 rounded-full bg-[#F4F4F5]/35"
+                className="pointer-events-none absolute z-10 h-[5px] rounded-full bg-[#F4F4F5]/45"
                 style={{
                   left: `${Math.max(0, Math.min(100, (videoWindow.trimStart / duration) * 100))}%`,
                   width: `${Math.max(
@@ -1112,13 +1181,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               max={duration || 1}
               step={0.05}
               value={Math.min(currentTime, duration || 1)}
+              style={{
+                '--slider-pct': `${duration > 0 ? clamp((currentTime / duration) * 100, 0, 100) : 0}%`,
+              } as React.CSSProperties}
               onChange={(e) => handleScrub(Number(e.target.value))}
               aria-label="Linha do tempo do vídeo"
               className="studio-slider relative w-full"
             />
           </div>
 
-          <span className="font-ui-mono text-[11px] text-[#A1A1AA] shrink-0">
+          <span className="font-ui-mono text-[11px] text-ds-text-label shrink-0">
             {formatTime(currentTime)} / {formatTime(duration)}
           </span>
 
@@ -1140,7 +1212,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   ? 'Ativar som'
                   : 'Silenciar vídeo'
             }
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#D4D4D8] hover:bg-[#27272A] hover:text-white disabled:opacity-45 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-not-allowed"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-ds-text-secondary hover:border-ds-border-subtle hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent disabled:opacity-45 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-not-allowed"
           >
             {effectiveMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
           </button>

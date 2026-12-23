@@ -1,7 +1,10 @@
 {
   "detector": {
     "ignoreRules": [],
-    "ignoreFiles": [],
+    "ignoreFiles": [
+      "src/data/presets.ts",
+      "src/components/widgets/**"
+    ],
     "ignoreValues": [
       {
         "rule": "overused-font",

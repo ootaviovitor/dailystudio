@@ -18,7 +18,7 @@ const ALIGNMENTS = [
 const RESET_FRAMING = { scale: 1, offsetX: 0, offsetY: 0 };
 const positionFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1, signDisplay: 'exceptZero', useGrouping: false });
 const zoomFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1, useGrouping: false });
-const actionClass = 'rounded-md px-2 py-1.5 text-[11px] font-medium text-[#E4E4E7] hover:bg-[#222226] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] transition-colors cursor-pointer';
+const actionClass = 'rounded-md px-2 py-1.5 text-[11px] font-medium text-ds-text-secondary hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent transition-colors cursor-pointer';
 
 export interface BackgroundFramingActions {
   formatId: ProjectFormatId;
@@ -40,10 +40,10 @@ export function BackgroundFramingControls({
   ] as const;
 
   return (
-    <section aria-label="Enquadramento" className="space-y-3 border-b border-[#1F1F23] pb-4">
+    <section aria-label="Enquadramento" className="space-y-3 border-b border-ds-divider pb-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[11px] font-medium text-[#A1A1AA]">Enquadramento</h3>
-        <button type="button" onClick={() => onCommit(RESET_FRAMING)} className={`${actionClass} flex items-center gap-1`}>
+        <h3 className="studio-section-title">Enquadramento</h3>
+        <button type="button" onClick={() => onCommit(RESET_FRAMING)} className={`${actionClass} border border-ds-border-subtle flex items-center gap-1`}>
           <RotateCcw size={11} aria-hidden="true" />
           Resetar
         </button>
@@ -51,15 +51,20 @@ export function BackgroundFramingControls({
 
       <button
         type="button"
+        aria-pressed={moving}
         onClick={onToggleMoving}
-        className={`${actionClass} flex w-full items-center justify-center gap-1.5 border ${moving ? 'border-[#71717A] bg-[#27272A] text-[#F4F4F5]' : 'border-[#27272A] bg-[#18181B]'}`}
+        className={`flex w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent ${
+          moving
+            ? 'border-ds-accent-border bg-ds-accent-bg text-ds-accent hover:text-white'
+            : 'border-ds-border-control bg-ds-control text-ds-text hover:bg-ds-hover hover:border-ds-border-hover'
+        }`}
       >
         <Move size={14} aria-hidden="true" />
         {moving ? 'Concluir' : 'Mover fundo'}
       </button>
 
       <div className="space-y-1.5">
-        <div role="group" aria-label="Alinhar fundo à prancheta" className="grid grid-cols-5 gap-0.5 rounded-lg bg-[#0D0D0F] p-0.5">
+        <div role="group" aria-label="Alinhar fundo à prancheta" className="grid grid-cols-5 gap-0.5 rounded-lg border border-ds-border-subtle bg-ds-well p-1">
           {ALIGNMENTS.map(({ alignment, label, icon: Icon }) => (
             <button
               key={alignment}
@@ -74,10 +79,10 @@ export function BackgroundFramingControls({
           ))}
         </div>
         <div className="grid grid-cols-2 gap-1.5">
-          <button type="button" title="Mostrar o fundo inteiro" className={`${actionClass} border border-[#27272A]`} onClick={() => onCommit({ ...RESET_FRAMING, scale: geometry.fitScale })}>
+          <button type="button" title="Mostrar o fundo inteiro" className="studio-press studio-btn-secondary rounded-md py-1.5 text-[11px]" onClick={() => onCommit({ ...RESET_FRAMING, scale: geometry.fitScale })}>
             Ajustar
           </button>
-          <button type="button" title="Cobrir toda a prancheta" className={`${actionClass} border border-[#27272A]`} onClick={() => onCommit({ ...RESET_FRAMING, scale: geometry.coverScale })}>
+          <button type="button" title="Cobrir toda a prancheta" className="studio-press studio-btn-secondary rounded-md py-1.5 text-[11px]" onClick={() => onCommit({ ...RESET_FRAMING, scale: geometry.coverScale })}>
             Preencher
           </button>
         </div>
@@ -199,11 +204,13 @@ function FramingField({ label, name, value, min, max, format, property, factor, 
     commitValue(start + direction * step);
   }
 
+  const sliderPct = max > min ? `${clamp(((value - min) / (max - min)) * 100, 0, 100)}%` : '0%';
+
   return (
     <div>
       <div className="flex items-center justify-between gap-2 text-[11px]">
-        <span className="text-[#A1A1AA]">{label}</span>
-        <label className="flex items-center rounded-md border border-[#27272A] bg-[#0D0D0F] pr-1.5 text-[#E4E4E7] focus-within:border-[#A1A1AA] font-ui-mono">
+        <span className="studio-field-label">{label}</span>
+        <label className="flex items-center rounded-md border border-ds-border-control bg-ds-well pr-1.5 text-ds-text focus-within:border-ds-accent focus-within:outline-2 focus-within:outline-ds-accent font-ui-mono">
           <input
             aria-label={`Valor de ${name.toLowerCase()}`}
             type="text"
@@ -226,7 +233,7 @@ function FramingField({ label, name, value, min, max, format, property, factor, 
             }}
             className="min-w-0 bg-transparent py-0.5 pl-1.5 pr-0.5 text-right outline-none"
           />
-          <span aria-hidden="true">%</span>
+          <span aria-hidden="true" className="text-ds-text-label">%</span>
         </label>
       </div>
       <input
@@ -238,6 +245,7 @@ function FramingField({ label, name, value, min, max, format, property, factor, 
         max={max}
         step="any"
         value={value}
+        style={{ '--slider-pct': sliderPct } as React.CSSProperties}
         onChange={(event) => commitValue(Number(event.target.value))}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && drag.current) {

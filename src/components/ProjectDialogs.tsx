@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
-import { AlertTriangle, LoaderCircle, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Archive, LoaderCircle, X } from 'lucide-react';
 import { PROJECT_FORMAT_LIST, getFormat, getFormatDimensionsLabel, type ProjectFormatId } from '../formats';
 import { defaultProjectName, type LibraryProject } from '../store/workspaceData';
 
@@ -19,6 +19,10 @@ function DialogFrame({
   busy?: boolean;
 }) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busy) {
@@ -32,28 +36,30 @@ function DialogFrame({
 
   return (
     <div
-      className="studio-scrim fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-[2px]"
+      className="studio-scrim fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`studio-dialog my-auto w-full ${size === 'sm' ? 'max-w-md' : 'max-w-xl'} rounded-2xl border border-[#27272A] bg-[#141417] p-5 shadow-[0_28px_80px_rgba(0,0,0,0.65)] sm:p-6`}
+        className={`studio-dialog studio-popover-surface my-auto w-full ${size === 'sm' ? 'max-w-md' : 'max-w-xl'} rounded-2xl p-5 outline-none sm:p-6`}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-base font-semibold tracking-tight text-[#F4F4F5]">{title}</h2>
-            {description && <div className="mt-1.5 text-xs leading-relaxed text-[#A1A1AA]">{description}</div>}
+            <h2 id={titleId} className="text-base font-semibold tracking-tight text-ds-text">{title}</h2>
+            {description && <div className="mt-1.5 text-xs leading-relaxed text-ds-text-label">{description}</div>}
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={busy}
             aria-label="Fechar"
-            className="studio-press -mr-1 -mt-1 grid size-8 shrink-0 place-items-center rounded-lg text-[#A1A1AA] hover:bg-[#1F1F23] hover:text-[#F4F4F5] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
+            className="studio-press studio-btn-secondary -mr-1 -mt-1 grid size-8 shrink-0 place-items-center rounded-lg disabled:opacity-40"
           >
             <X size={15} aria-hidden="true" />
           </button>
@@ -79,7 +85,8 @@ export function FormatPicker({
     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="group" aria-label="Formato do projeto">
       {PROJECT_FORMAT_LIST.map((format) => {
         const selected = value === format.id;
-        const isDisabled = disabled || disabledFormatId === format.id;
+        const isCurrent = disabledFormatId === format.id;
+        const isDisabled = disabled || isCurrent;
         return (
           <button
             key={format.id}
@@ -87,23 +94,30 @@ export function FormatPicker({
             aria-pressed={selected}
             disabled={isDisabled}
             onClick={() => onChange(format.id)}
-            className={`studio-press flex items-center gap-3 rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4E4E7] ${
+            className={`studio-press flex items-center gap-3 rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent ${
               selected
-                ? 'border-[#F4F4F5] bg-[#1E1E22]'
-                : 'border-[#27272A] bg-[#111113] hover:border-[#3F3F46]'
-            } ${isDisabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
+                ? 'border-ds-accent-border bg-ds-accent-bg'
+                : 'border-ds-border-control bg-ds-control hover:border-ds-border-hover hover:bg-ds-hover'
+            } ${isDisabled ? 'cursor-not-allowed opacity-55' : 'cursor-pointer'}`}
           >
-            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-lg border border-[#27272A] bg-[#0C0C0F]">
+            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-lg border border-ds-border-subtle bg-ds-well">
               <span
-                className={`block rounded-[3px] ${selected ? 'bg-[#F4F4F5]' : 'bg-[#71717A]'}`}
+                className={`block rounded-[3px] ${selected ? 'bg-ds-accent' : 'bg-ds-text-muted'}`}
                 style={{ aspectRatio: `${format.width} / ${format.height}`, height: '68%' }}
                 aria-hidden="true"
               />
             </span>
-            <span className="min-w-0">
-              <span className="block text-xs font-semibold text-[#F4F4F5]">{format.label}</span>
-              <span className="mt-1 block text-[11px] text-[#A1A1AA]">{format.usage}</span>
-              <span className="mt-1 block font-ui-mono text-[10px] text-[#71717A]">
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-semibold text-ds-text">{format.label}</span>
+                {isCurrent && (
+                  <span className="rounded border border-ds-border-subtle bg-ds-well px-1.5 py-0.5 text-[10px] font-medium text-ds-text-label">
+                    Atual
+                  </span>
+                )}
+              </span>
+              <span className="mt-1 block text-[11px] text-ds-text-label">{format.usage}</span>
+              <span className="mt-1 block font-ui-mono text-[10px] text-ds-text-metadata">
                 {format.aspectLabel} · {format.width}×{format.height}
               </span>
             </span>
@@ -115,13 +129,13 @@ export function FormatPicker({
 }
 
 const primaryButtonClass =
-  'studio-press inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#F4F4F5] px-4 text-xs font-semibold text-[#09090B] hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4E4E7]';
+  'studio-press studio-btn-primary inline-flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-xs disabled:cursor-not-allowed disabled:opacity-50';
 const secondaryButtonClass =
-  'studio-press inline-flex h-9 items-center justify-center rounded-lg border border-[#27272A] bg-transparent px-4 text-xs font-medium text-[#E4E4E7] hover:bg-[#1F1F23] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7]';
+  'studio-press studio-btn-secondary inline-flex h-9 items-center justify-center rounded-lg px-4 text-xs disabled:cursor-not-allowed disabled:opacity-50';
 
 function DialogError({ message }: { message?: string }) {
   if (!message) return null;
-  return <p role="alert" className="mb-3 rounded-lg border border-[#4C1D24] bg-[#1F1215] px-3 py-2 text-xs text-[#FCA5A5]">{message}</p>;
+  return <p role="alert" className="mb-3 rounded-lg border border-ds-danger-border bg-ds-danger-bg px-3 py-2 text-xs text-ds-danger-text">{message}</p>;
 }
 
 export function NewProjectDialog({
@@ -152,7 +166,7 @@ export function NewProjectDialog({
       <form onSubmit={(event) => void submit(event)}>
         <DialogError message={error} />
         <label className="block">
-          <span className="text-xs font-medium text-[#D4D4D8]">Nome do projeto</span>
+          <span className="text-xs font-medium text-ds-text-secondary">Nome do projeto</span>
           <input
             type="text"
             value={name}
@@ -160,15 +174,15 @@ export function NewProjectDialog({
             autoFocus
             maxLength={120}
             placeholder={defaultProjectName()}
-            className="mt-1.5 h-10 w-full rounded-lg border border-[#27272A] bg-[#0C0C0F] px-3 text-sm text-[#F4F4F5] placeholder-[#52525B] outline-none transition-colors focus:border-[#52525B]"
+            className="studio-input mt-1.5 h-10 w-full rounded-lg px-3 text-sm"
           />
-          <span className="mt-1.5 block text-[11px] text-[#71717A]">
+          <span className="mt-1.5 block text-[11px] text-ds-text-metadata">
             Opcional. Em branco, usamos o nome com a data de hoje. Você pode renomear depois.
           </span>
         </label>
 
         <div className="mt-5">
-          <span className="text-xs font-medium text-[#D4D4D8]">Formato</span>
+          <span className="text-xs font-medium text-ds-text-secondary">Formato</span>
           <div className="mt-2">
             <FormatPicker value={formatId} onChange={setFormatId} disabled={busy} />
           </div>
@@ -226,8 +240,8 @@ export function ConvertProjectDialog({
           disabledFormatId={project.formatId}
           disabled={busy}
         />
-        <p className="mt-3 text-[11px] leading-relaxed text-[#71717A]">
-          A conversão reposiciona camadas proporcionalmente e regenera ids. Ela entrega uma cópia editável, não uma arte refeita.
+        <p className="mt-3 text-[11px] leading-relaxed text-ds-text-metadata">
+          A conversão reposiciona camadas proporcionalmente e cria identificadores independentes. Ela entrega uma cópia editável, não uma arte refeita.
         </p>
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" className={secondaryButtonClass} onClick={onClose} disabled={busy}>Cancelar</button>
@@ -275,7 +289,7 @@ export function RenameProjectDialog({
       <form onSubmit={(event) => void submit(event)}>
         <DialogError message={error} />
         <label className="block">
-          <span className="text-xs font-medium text-[#D4D4D8]">Nome</span>
+          <span className="text-xs font-medium text-ds-text-secondary">Nome</span>
           <input
             type="text"
             value={name}
@@ -283,7 +297,7 @@ export function RenameProjectDialog({
             autoFocus
             maxLength={120}
             onFocus={(event) => event.currentTarget.select()}
-            className="mt-1.5 h-10 w-full rounded-lg border border-[#27272A] bg-[#0C0C0F] px-3 text-sm text-[#F4F4F5] outline-none transition-colors focus:border-[#52525B]"
+            className="studio-input mt-1.5 h-10 w-full rounded-lg px-3 text-sm"
           />
         </label>
         <div className="mt-5 flex justify-end gap-2">
@@ -331,8 +345,8 @@ export function DeleteProjectDialog({
     >
       <form onSubmit={(event) => void submit(event)}>
         <DialogError message={error} />
-        <div className="flex items-start gap-2.5 rounded-lg border border-[#4C1D24] bg-[#1F1215] px-3 py-2.5 text-xs text-[#FCA5A5]">
-          <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+        <div className="flex items-start gap-2.5 rounded-lg border border-ds-border-subtle bg-ds-control px-3 py-2.5 text-xs text-ds-text-secondary">
+          <Archive size={15} className="mt-0.5 shrink-0 text-ds-text-label" aria-hidden="true" />
           <span>Para guardar sem excluir, use Arquivar. Projetos arquivados podem ser restaurados depois.</span>
         </div>
         <div className="mt-5 flex justify-end gap-2">
@@ -340,7 +354,7 @@ export function DeleteProjectDialog({
           <button
             type="submit"
             disabled={busy}
-            className="studio-press inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 text-xs font-semibold text-white hover:bg-[#EF4444] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FCA5A5]"
+            className="studio-press studio-btn-danger inline-flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-xs disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy && <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />}
             Excluir projeto

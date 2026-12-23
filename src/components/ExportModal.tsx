@@ -41,19 +41,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         else onCancel();
       }}
     >
-      <div className="studio-dialog w-full max-w-[420px] rounded-xl bg-[#141417] border border-[#27272A] shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#222226]">
+      <div className="studio-dialog studio-popover-surface w-full max-w-[420px] rounded-xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-ds-divider">
           <div className="flex items-center gap-2.5">
             {state.mode === 'batch' ? (
-              <FolderArchive size={16} className="text-[#E4E4E7]" />
+              <FolderArchive size={16} className="text-ds-text" />
             ) : state.mode === 'video' ? (
-              <Film size={16} className="text-[#E4E4E7]" />
+              <Film size={16} className="text-ds-text" />
             ) : (
-              <ImageIcon size={16} className="text-[#E4E4E7]" />
+              <ImageIcon size={16} className="text-ds-text" />
             )}
             <h2
               id="export-modal-title"
-              className="text-sm font-semibold text-[#F4F4F5]"
+              className="text-sm font-semibold text-ds-text"
             >
               {state.mode === 'batch'
                 ? `Exportando Projeto (${dimensionsLabel})`
@@ -67,38 +67,38 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md p-1 text-[#A1A1AA] hover:bg-[#222226] hover:text-[#F4F4F5] transition-colors"
+              className="studio-press studio-btn-secondary flex h-7 w-7 items-center justify-center rounded-md"
               aria-label="Fechar"
             >
-              <X size={16} />
+              <X size={15} />
             </button>
           )}
         </div>
 
         <div className="p-5 space-y-4">
           {hasError ? (
-            <div className="flex items-start gap-3 rounded-lg bg-[#1F1215] border border-[#4C1D24] p-3.5 text-xs text-[#FCA5A5]">
-              <AlertCircle size={16} className="shrink-0 mt-0.5 text-[#F87171]" />
+            <div className="flex items-start gap-3 rounded-lg bg-ds-danger-bg border border-ds-danger-border p-3.5 text-xs text-ds-danger-text">
+              <AlertCircle size={16} className="shrink-0 mt-0.5 text-ds-danger-text" />
               <p className="leading-relaxed">{state.error}</p>
             </div>
           ) : (
             <>
               {state.batchProgress && (
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#D4D4D8]">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-ds-text-secondary">
                   <span className="truncate font-medium">
                     Tela {state.batchProgress.current} de {state.batchProgress.total} · {state.batchProgress.screenName}
                   </span>
-                  <span className="font-ui-mono text-[#8E8E93] shrink-0">
+                  <span className="font-ui-mono text-ds-text-label shrink-0">
                     {state.batchProgress.current}/{state.batchProgress.total}
                   </span>
                 </div>
               )}
 
               <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="text-[#A1A1AA] leading-snug" aria-live="polite">
+                <span className="text-ds-text-muted leading-snug" aria-live="polite">
                   {state.statusText}
                 </span>
-                <span className="font-ui-mono font-medium text-[#F4F4F5] tabular-nums shrink-0">
+                <span className="font-ui-mono font-medium text-ds-text tabular-nums shrink-0">
                   {state.progress}%
                 </span>
               </div>
@@ -109,22 +109,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={state.progress}
-                className="h-2 w-full rounded-full bg-[#222226] overflow-hidden"
+                className="h-2.5 w-full rounded-full border border-ds-border-subtle bg-ds-well overflow-hidden"
               >
                 <div
-                  className="h-full rounded-full bg-[#F4F4F5] transition-[width] duration-300 studio-ease"
+                  className={`h-full rounded-full transition-[width] duration-300 studio-ease ${
+                    isDone ? 'bg-ds-success-text' : 'bg-ds-accent'
+                  }`}
                   style={{ width: `${state.progress}%` }}
                 />
               </div>
 
-              <div className="flex items-center justify-between text-[11px] text-[#8E8E93]">
+              <div className="flex items-center justify-between text-[11px] text-ds-text-label">
                 <span>Formato: {state.formatLabel}</span>
                 <span className="font-ui-mono">{format.width} × {format.height} px</span>
               </div>
 
               {isDone && (
-                <div className="studio-panel-enter flex items-center gap-2 text-xs text-[#D4D4D8] pt-1">
-                  <CheckCircle2 size={15} className="studio-pop text-[#E4E4E7]" />
+                <div className="studio-panel-enter flex items-center gap-2 rounded-lg border border-ds-success-border bg-ds-success-bg px-3 py-2 text-xs text-ds-success-text">
+                  <CheckCircle2 size={15} className="studio-pop shrink-0" />
                   <span>Arquivo salvo automaticamente no seu computador.</span>
                 </div>
               )}
@@ -132,12 +134,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-[#222226] bg-[#111113]">
+        <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-ds-divider bg-ds-panel">
           {isDone || hasError ? (
             <button
               type="button"
               onClick={onClose}
-              className="studio-press px-4 py-1.5 rounded-lg bg-[#F4F4F5] text-[#09090B] text-xs font-semibold hover:bg-white cursor-pointer"
+              className="studio-press studio-btn-primary h-9 px-4 rounded-lg text-xs"
             >
               Concluir
             </button>
@@ -145,7 +147,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <button
               type="button"
               onClick={onCancel}
-              className="studio-press px-4 py-1.5 rounded-lg bg-[#222226] text-[#E4E4E7] text-xs font-medium hover:bg-[#2E2E34] cursor-pointer"
+              className="studio-press studio-btn-secondary h-9 px-4 rounded-lg text-xs"
             >
               Cancelar exportação
             </button>

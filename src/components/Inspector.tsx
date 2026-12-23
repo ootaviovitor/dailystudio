@@ -9,7 +9,9 @@ import {
   AlignEndVertical,
   AlignStartHorizontal,
   AlignStartVertical,
+  ArrowDown,
   ArrowDownToLine,
+  ArrowUp,
   ArrowUpToLine,
   AtSign,
   CheckCircle2,
@@ -144,6 +146,11 @@ const TEXT_PRESETS: { id: TextStylePreset; label: string; title?: string }[] = [
   { id: 'lineHighlight', label: 'Linha', title: 'Destaque por linha' },
 ];
 
+function sliderStyle(value: number, min: number, max: number): React.CSSProperties {
+  const pct = max > min ? clamp(((value - min) / (max - min)) * 100, 0, 100) : 0;
+  return { '--slider-pct': `${pct}%` } as React.CSSProperties;
+}
+
 export const Inspector: React.FC<InspectorProps> = ({
   doc,
   formatId,
@@ -211,22 +218,22 @@ export const Inspector: React.FC<InspectorProps> = ({
   };
 
   const renderLayerIcon = (layer: Layer) => {
-    if (layer.type === 'text') return <Type size={13} className="shrink-0 text-[#A1A1AA]" />;
+    if (layer.type === 'text') return <Type size={13} className="shrink-0 text-ds-text-label" />;
     switch (layer.widgetType) {
       case 'clock':
-        return <Clock size={13} className="shrink-0 text-[#A1A1AA]" />;
+        return <Clock size={13} className="shrink-0 text-ds-text-label" />;
       case 'check':
-        return <CheckCircle2 size={13} className="shrink-0 text-[#A1A1AA]" />;
+        return <CheckCircle2 size={13} className="shrink-0 text-ds-text-label" />;
       case 'mention':
         return layer.mention?.kind === 'location' ? (
-          <MapPin size={13} className="shrink-0 text-[#A1A1AA]" />
+          <MapPin size={13} className="shrink-0 text-ds-text-label" />
         ) : (
-          <AtSign size={13} className="shrink-0 text-[#A1A1AA]" />
+          <AtSign size={13} className="shrink-0 text-ds-text-label" />
         );
       case 'taskList':
-        return <ListChecks size={13} className="shrink-0 text-[#A1A1AA]" />;
+        return <ListChecks size={13} className="shrink-0 text-ds-text-label" />;
       case 'focusDays':
-        return <Target size={13} className="shrink-0 text-[#A1A1AA]" />;
+        return <Target size={13} className="shrink-0 text-ds-text-label" />;
     }
   };
 
@@ -256,10 +263,10 @@ export const Inspector: React.FC<InspectorProps> = ({
         : `widget-${selectedLayer.widgetType}`;
 
   return (
-    <aside className="w-56 lg:w-[296px] xl:w-[312px] h-full shrink-0 bg-[#111113] border-l border-[#1F1F23] flex flex-col select-none z-20 overflow-hidden">
+    <aside className="w-56 lg:w-[296px] xl:w-[312px] h-full shrink-0 bg-ds-panel border-l border-ds-divider flex flex-col select-none z-20 overflow-hidden">
       {/* Contextual Inspector Header */}
-      <div className="px-4 py-3 border-b border-[#1F1F23] flex items-center justify-between gap-2 shrink-0">
-        <h2 key={inspectorContextKey} className="studio-panel-enter truncate text-xs font-semibold text-[#F4F4F5] tracking-tight">
+      <div className="px-4 py-3 border-b border-ds-divider flex items-center justify-between gap-2 shrink-0">
+        <h2 key={inspectorContextKey} className="studio-panel-enter truncate text-xs font-semibold text-ds-text tracking-tight">
           {isMultiSelection
             ? `${selectedLayerIds.length} camadas`
             : !selectedLayer
@@ -270,16 +277,16 @@ export const Inspector: React.FC<InspectorProps> = ({
         </h2>
 
         {selectedLayer && !isMultiSelection ? (
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               disabled={activeFavoriteFeedback === 'saving'}
               onClick={() => void handleSaveFavorite()}
               aria-label="Salvar nos favoritos"
               title="Salvar nos favoritos"
-              className="studio-press flex h-7 w-7 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-[#1E1E22] hover:text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] disabled:opacity-50 cursor-pointer"
+              className="studio-press studio-btn-secondary flex h-7 w-7 items-center justify-center rounded-md disabled:opacity-50"
             >
-              <Star size={14} className={activeFavoriteFeedback === 'saved' ? 'studio-pop fill-current text-[#F4F4F5]' : undefined} />
+              <Star size={14} className={activeFavoriteFeedback === 'saved' ? 'studio-pop fill-current text-ds-accent' : undefined} />
             </button>
 
             <div className="relative" ref={layerMenuRef}>
@@ -289,21 +296,41 @@ export const Inspector: React.FC<InspectorProps> = ({
                 aria-label="Mais ações da camada"
                 title="Mais ações da camada"
                 onClick={() => setLayerMenuOpen((open) => !open)}
-                className="studio-press flex h-7 w-7 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-[#1E1E22] hover:text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-pointer"
+                className="studio-press studio-btn-secondary flex h-7 w-7 items-center justify-center rounded-md"
               >
                 <Ellipsis size={15} />
               </button>
               {layerMenuOpen && (
-                <div className="studio-popover absolute right-0 top-full z-40 mt-1.5 w-48 rounded-lg border border-[#27272A] bg-[#18181B] p-1 shadow-2xl">
+                <div className="studio-popover studio-popover-surface absolute right-0 top-full z-40 mt-1.5 w-48 rounded-lg p-1">
                   <button
                     type="button"
                     onClick={() => {
                       onDuplicateLayer(selectedLayer.id);
                       setLayerMenuOpen(false);
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#E4E4E7] hover:bg-[#222226] cursor-pointer"
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-ds-text-secondary hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
                   >
                     <Copy size={13} /> Duplicar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onMoveLayerOrder(selectedLayer.id, 'up');
+                      setLayerMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-ds-text-secondary hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
+                  >
+                    <ArrowUp size={13} /> Subir uma camada
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onMoveLayerOrder(selectedLayer.id, 'down');
+                      setLayerMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-ds-text-secondary hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
+                  >
+                    <ArrowDown size={13} /> Descer uma camada
                   </button>
                   <button
                     type="button"
@@ -311,7 +338,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                       onMoveLayerOrder(selectedLayer.id, 'front');
                       setLayerMenuOpen(false);
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#E4E4E7] hover:bg-[#222226] cursor-pointer"
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-ds-text-secondary hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
                   >
                     <ArrowUpToLine size={13} /> Trazer para frente
                   </button>
@@ -321,18 +348,18 @@ export const Inspector: React.FC<InspectorProps> = ({
                       onMoveLayerOrder(selectedLayer.id, 'back');
                       setLayerMenuOpen(false);
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#E4E4E7] hover:bg-[#222226] cursor-pointer"
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-ds-text-secondary hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
                   >
                     <ArrowDownToLine size={13} /> Enviar para trás
                   </button>
-                  <div className="my-1 h-px bg-[#27272A]" />
+                  <div className="my-1 h-px bg-ds-divider" />
                   <button
                     type="button"
                     onClick={() => {
                       onDeleteLayer(selectedLayer.id);
                       setLayerMenuOpen(false);
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#FCA5A5] hover:bg-[#26171A] cursor-pointer"
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-ds-danger-text hover:bg-ds-danger-bg focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
                   >
                     <Trash2 size={13} /> Excluir camada
                   </button>
@@ -341,7 +368,7 @@ export const Inspector: React.FC<InspectorProps> = ({
             </div>
           </div>
         ) : (
-          <span className="font-ui-mono text-[10px] text-[#8E8E93] shrink-0">
+          <span className="font-ui-mono text-[10px] text-ds-text-label shrink-0">
             {getFormatDimensionsLabel(formatId)}
           </span>
         )}
@@ -350,10 +377,10 @@ export const Inspector: React.FC<InspectorProps> = ({
       {activeFavoriteFeedback && activeFavoriteFeedback !== 'saving' && (
         <div
           role="status"
-          className={`studio-panel-enter border-b border-[#1F1F23] px-4 py-1.5 text-[11px] ${
+          className={`studio-panel-enter border-b px-4 py-1.5 text-[11px] ${
             activeFavoriteFeedback === 'error'
-              ? 'bg-[#1F1215] text-[#FCA5A5]'
-              : 'bg-[#141417] text-[#D4D4D8]'
+              ? 'border-ds-danger-border bg-ds-danger-bg text-ds-danger-text'
+              : 'border-ds-success-border bg-ds-success-bg text-ds-success-text'
           }`}
         >
           {activeFavoriteFeedback === 'saved'
@@ -367,8 +394,8 @@ export const Inspector: React.FC<InspectorProps> = ({
         <div key={inspectorContextKey} className="studio-panel-enter space-y-5">
         {isMultiSelection && alignmentAnchor && (
           <section className="space-y-2.5" aria-label="Alinhar camadas">
-            <h3 className="text-[11px] font-medium text-[#A1A1AA]">Alinhar seleção</h3>
-            <div className="grid grid-cols-6 gap-1 rounded-lg bg-[#0D0D0F] p-1">
+            <h3 className="studio-section-title">Alinhar seleção</h3>
+            <div className="grid grid-cols-6 gap-1 rounded-lg border border-ds-border-subtle bg-ds-well p-1">
               {ALIGNMENT_OPTIONS.map(({ alignment, label, icon: Icon }) => (
                 <button
                   key={alignment}
@@ -377,13 +404,13 @@ export const Inspector: React.FC<InspectorProps> = ({
                   title={label}
                   onClick={() => onAlignLayers(alignment)}
                   disabled={!canAlign}
-                  className="grid h-7 place-items-center rounded-md text-[#D4D4D8] hover:bg-[#222226] hover:text-white focus-visible:outline-2 focus-visible:outline-[#E4E4E7] disabled:opacity-35 transition-colors cursor-pointer"
+                  className="grid h-7 place-items-center rounded-md text-ds-text-secondary hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent disabled:opacity-35 transition-colors cursor-pointer"
                 >
                   <Icon size={15} aria-hidden="true" />
                 </button>
               ))}
             </div>
-            <p className="truncate text-[11px] text-[#8E8E93]" title={getLayerDisplayName(alignmentAnchor)}>
+            <p className="truncate text-[11px] text-ds-text-label" title={getLayerDisplayName(alignmentAnchor)}>
               Referência: {getLayerDisplayName(alignmentAnchor)}
             </p>
           </section>
@@ -404,23 +431,25 @@ export const Inspector: React.FC<InspectorProps> = ({
 
             {/* Overlay / Scrim */}
             <div className="space-y-3.5">
-              <div className="text-[11px] font-medium text-[#A1A1AA]">
+              <div className="studio-section-title">
                 Contraste de leitura
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#8E8E93]">Intensidade</span>
-                  <span className="font-ui-mono text-[#E4E4E7]">
+                  <span className="studio-field-label">Intensidade</span>
+                  <span className="font-ui-mono text-ds-text">
                     {Math.round(doc.background.overlayOpacity * 100)}%
                   </span>
                 </div>
                 <input
                   type="range"
+                  aria-label="Intensidade do contraste de leitura"
                   min={0}
                   max={0.85}
                   step={0.01}
                   value={doc.background.overlayOpacity}
+                  style={sliderStyle(doc.background.overlayOpacity, 0, 0.85)}
                   onPointerDown={() => onRecordSnapshot(doc)}
                   onChange={(e) =>
                     onUpdateBackground(
@@ -433,7 +462,7 @@ export const Inspector: React.FC<InspectorProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-[11px] text-[#8E8E93]">Tom</span>
+                <span className="studio-field-label block">Tom</span>
                 <SegmentedControl
                   value={doc.background.overlayColor || '#000000'}
                   onChange={(overlayColor) => onUpdateBackground({ overlayColor }, true)}
@@ -446,31 +475,6 @@ export const Inspector: React.FC<InspectorProps> = ({
                 />
               </div>
             </div>
-
-            <details className="group border-t border-[#1F1F23] pt-4 text-[11px] text-[#8E8E93]">
-              <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors">
-                <span>Atalhos do teclado</span>
-                <ChevronRight size={13} className="transition-transform group-open:rotate-90" />
-              </summary>
-              <div className="mt-3 space-y-1.5">
-                <div className="flex justify-between">
-                  <span>Duplicar camada</span>
-                  <span className="font-ui-mono text-[#D4D4D8]">Ctrl + D</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Mover fino / amplo</span>
-                  <span className="font-ui-mono text-[#D4D4D8]">Setas / Shift</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Desfazer / Refazer</span>
-                  <span className="font-ui-mono text-[#D4D4D8]">Ctrl + Z / Y</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Remover camada</span>
-                  <span className="font-ui-mono text-[#D4D4D8]">Delete</span>
-                </div>
-              </div>
-            </details>
           </>
         )}
 
@@ -501,21 +505,46 @@ export const Inspector: React.FC<InspectorProps> = ({
             onRecordSnapshot={onRecordSnapshot}
           />
         )}
+
+        <details className="group border-t border-ds-divider pt-4 text-[11px] text-ds-text-label">
+          <summary className="flex cursor-pointer list-none items-center justify-between rounded-md py-1 font-medium text-ds-text-secondary hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent transition-colors">
+            <span>Atalhos do teclado</span>
+            <ChevronRight size={13} className="transition-transform group-open:rotate-90" />
+          </summary>
+          <div className="mt-3 space-y-1.5">
+            <div className="flex justify-between">
+              <span>Duplicar camada</span>
+              <span className="font-ui-mono text-ds-text">Ctrl + D</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Mover fino / amplo</span>
+              <span className="font-ui-mono text-ds-text">Setas / Shift</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Desfazer / Refazer</span>
+              <span className="font-ui-mono text-ds-text">Ctrl + Z / Y</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Remover camada</span>
+              <span className="font-ui-mono text-ds-text">Delete</span>
+            </div>
+          </div>
+        </details>
         </div>
       </div>
 
       {/* Bottom Compact Layers List */}
-      <div className="border-t border-[#1F1F23] bg-[#0D0D0F] flex flex-col max-h-[210px] shrink-0">
-        <div className="px-4 py-2.5 border-b border-[#1A1A1E] flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-[#D4D4D8]">Camadas</span>
-          <span className="font-ui-mono text-[11px] text-[#8E8E93]">
+      <div className="border-t border-ds-divider bg-ds-well flex flex-col max-h-[220px] shrink-0">
+        <div className="px-4 py-2.5 border-b border-ds-divider flex items-center justify-between">
+          <span className="studio-section-title">Camadas</span>
+          <span className="font-ui-mono text-[11px] text-ds-text-label">
             {doc.layers.length}
           </span>
         </div>
 
-        <div className="overflow-y-auto p-1.5 space-y-0.5">
+        <div className="overflow-y-auto p-1.5 space-y-1">
           {layersTopFirst.length === 0 ? (
-            <div className="py-5 text-center text-[11px] text-[#8E8E93]">
+            <div className="py-5 text-center text-[11px] text-ds-text-label">
               Nenhuma camada adicionada
             </div>
           ) : (
@@ -524,20 +553,20 @@ export const Inspector: React.FC<InspectorProps> = ({
               return (
                 <div
                   key={layer.id}
-                  className={`group flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors cursor-pointer ${
+                  className={`group flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[#222226] text-[#FFFFFF]'
-                      : 'text-[#A1A1AA] hover:bg-[#18181B] hover:text-[#E4E4E7]'
-                  } ${!layer.visible ? 'opacity-50' : ''}`}
+                      ? 'border-ds-accent-border bg-ds-accent-bg text-ds-text'
+                      : 'border-transparent text-ds-text-muted hover:border-ds-border-subtle hover:bg-ds-control hover:text-white'
+                  } ${!layer.visible ? 'text-ds-text-dimmed' : ''}`}
                 >
                   <button
                     type="button"
                     aria-pressed={isSelected}
-                    title={layer.visible ? 'Shift + clique para selecionar várias camadas' : undefined}
+                    title={layer.visible ? 'Shift + clique para selecionar várias camadas' : 'Camada oculta'}
                     onClick={(event) => {
                       if (!event.shiftKey || layer.visible) onSelectLayer(layer.id, event.shiftKey);
                     }}
-                    className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
                   >
                     {renderLayerIcon(layer)}
                     <span className="truncate text-[11px] font-medium">{getLayerDisplayName(layer)}</span>
@@ -552,13 +581,13 @@ export const Inspector: React.FC<InspectorProps> = ({
                       }}
                       aria-label={layer.visible ? 'Ocultar camada' : 'Mostrar camada'}
                       title={layer.visible ? 'Ocultar' : 'Mostrar'}
-                      className={`rounded p-1 hover:bg-[#2E2E34] hover:text-[#F4F4F5] transition-all cursor-pointer ${
+                      className={`flex h-7 w-7 items-center justify-center rounded-md hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent transition-colors cursor-pointer ${
                         layer.visible
-                          ? 'text-[#8E8E93] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
-                          : 'text-[#E4E4E7] opacity-100'
+                          ? 'text-ds-text-metadata'
+                          : 'bg-ds-control text-ds-accent'
                       }`}
                     >
-                      {layer.visible ? <Eye size={12} /> : <EyeOff size={12} />}
+                      {layer.visible ? <Eye size={13} /> : <EyeOff size={13} />}
                     </button>
                     <button
                       type="button"
@@ -568,13 +597,13 @@ export const Inspector: React.FC<InspectorProps> = ({
                       }}
                       aria-label={layer.locked ? 'Desbloquear camada' : 'Bloquear camada'}
                       title={layer.locked ? 'Desbloquear' : 'Bloquear'}
-                      className={`rounded p-1 hover:bg-[#2E2E34] hover:text-[#F4F4F5] transition-all cursor-pointer ${
+                      className={`flex h-7 w-7 items-center justify-center rounded-md hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent transition-colors cursor-pointer ${
                         layer.locked
-                          ? 'text-[#F4F4F5] opacity-100'
-                          : 'text-[#8E8E93] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                          ? 'bg-ds-control text-ds-accent'
+                          : 'text-ds-text-metadata'
                       }`}
                     >
-                      {layer.locked ? <Lock size={12} /> : <Unlock size={12} />}
+                      {layer.locked ? <Lock size={13} /> : <Unlock size={13} />}
                     </button>
                     <button
                       type="button"
@@ -584,9 +613,9 @@ export const Inspector: React.FC<InspectorProps> = ({
                       }}
                       aria-label="Excluir camada"
                       title="Excluir camada"
-                      className="rounded p-1 text-[#8E8E93] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[#2E2E34] hover:text-[#FCA5A5] transition-all cursor-pointer"
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-ds-text-metadata hover:bg-ds-danger-bg hover:text-ds-danger-text focus-visible:outline-2 focus-visible:outline-ds-accent transition-colors cursor-pointer"
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={13} />
                     </button>
                   </div>
                 </div>
@@ -618,6 +647,8 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
   onUpdate,
   onRecordSnapshot,
 }) => {
+  const contentId = useId();
+  const fontId = useId();
   const scale = getLayerScale(layer);
   const backgroundEnabled = hasTextBackground(layer);
   const backgroundOpacity = getTextBackgroundOpacity(layer);
@@ -629,19 +660,20 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
     <div className="space-y-5">
       {/* Text Content */}
       <div className="space-y-1.5">
-        <label className="text-[11px] font-medium text-[#A1A1AA]">Conteúdo</label>
+        <label htmlFor={contentId} className="studio-section-title block">Conteúdo</label>
         <textarea
+          id={contentId}
           rows={3}
           value={layer.text}
           onChange={(e) => onUpdate({ text: e.target.value }, true)}
-          className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-2 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none resize-none"
+          className="studio-input w-full rounded-lg px-2.5 py-2 text-xs resize-none"
         />
       </div>
 
       {/* Style & Typography */}
-      <div className="space-y-4 border-t border-[#1F1F23] pt-5">
+      <div className="space-y-4 border-t border-ds-divider pt-5">
         <div className="space-y-1.5">
-          <span className="text-[11px] font-medium text-[#A1A1AA]">Estilo</span>
+          <span className="studio-section-title block">Estilo</span>
           <SegmentedControl
             value={layer.stylePreset}
             onChange={(stylePreset) =>
@@ -659,8 +691,9 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[11px] font-medium text-[#A1A1AA]">Fonte</label>
+          <label htmlFor={fontId} className="studio-field-label block">Fonte</label>
           <select
+            id={fontId}
             value={layer.fontFamily}
             onChange={(e) => {
               const fontFamily = e.target.value as FontFamilyName;
@@ -670,7 +703,7 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
                 true,
               );
             }}
-            className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-2 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none cursor-pointer"
+            className="studio-input w-full rounded-lg px-2.5 py-2 text-xs cursor-pointer"
           >
             {FONT_FAMILIES.map((f) => (
               <option key={f.name} value={f.name}>
@@ -680,10 +713,10 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
           </select>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[#8E8E93]">Tamanho</span>
-            <span className="font-ui-mono text-[#E4E4E7]">{effectiveFontSize}px</span>
+            <span className="studio-field-label">Tamanho</span>
+            <span className="font-ui-mono text-ds-text">{effectiveFontSize}px</span>
           </div>
           <input
             type="range"
@@ -693,6 +726,7 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
             max={MAX_FONT_SIZE}
             step={1}
             value={effectiveFontSize}
+            style={sliderStyle(effectiveFontSize, MIN_FONT_SIZE, MAX_FONT_SIZE)}
             onPointerDown={() => onRecordSnapshot(doc)}
             onChange={(e) =>
               onUpdate({ fontSize: Number(e.target.value) / scale }, false)
@@ -703,7 +737,7 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
 
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1.5">
-            <span className="text-[11px] text-[#8E8E93]">Alinhamento</span>
+            <span className="studio-field-label block">Alinhamento</span>
             <SegmentedControl
               value={layer.textAlign}
               onChange={(textAlign) => onUpdate({ textAlign }, true)}
@@ -718,7 +752,7 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-[11px] text-[#8E8E93]">Peso</span>
+            <span className="studio-field-label block">Peso</span>
             <SegmentedControl
               value={resolvedWeight}
               onChange={(fontWeight) => onUpdate({ fontWeight }, true)}
@@ -740,13 +774,13 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
         <ColorControl label="Cor do texto" value={layer.color} onChange={(color) => onUpdate({ color })} />
 
         <div className="space-y-2.5">
-          <label className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#D4D4D8] cursor-pointer">
+          <label className="flex min-h-7 items-center justify-between gap-2 text-[11px] font-medium text-ds-text-secondary cursor-pointer">
             Fundo no texto
             <input
               type="checkbox"
               checked={backgroundEnabled}
               onChange={(event) => onUpdate({ backgroundEnabled: event.target.checked })}
-              className="h-4 w-4 cursor-pointer accent-[#F4F4F5]"
+              className="h-4 w-4 cursor-pointer accent-ds-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent"
             />
           </label>
           {backgroundEnabled && (
@@ -763,10 +797,10 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
               />
               {layer.stylePreset === 'lineHighlight' && (
                 <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[#8E8E93]">Opacidade</span>
-                      <span className="font-ui-mono text-[#E4E4E7]">
+                      <span className="studio-field-label">Opacidade</span>
+                      <span className="font-ui-mono text-ds-text">
                         {Math.round(backgroundOpacity * 100)}%
                       </span>
                     </div>
@@ -777,6 +811,7 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
                       max={1}
                       step={0.02}
                       value={backgroundOpacity}
+                      style={sliderStyle(backgroundOpacity, 0.1, 1)}
                       onPointerDown={() => onRecordSnapshot(doc)}
                       onChange={(e) =>
                         onUpdate({ backgroundOpacity: Number(e.target.value) }, false)
@@ -784,10 +819,10 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
                       className="studio-slider"
                     />
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[#8E8E93]">Cantos</span>
-                      <span className="font-ui-mono text-[#E4E4E7]">
+                      <span className="studio-field-label">Cantos</span>
+                      <span className="font-ui-mono text-ds-text">
                         {Math.round(backgroundRadius)}px
                       </span>
                     </div>
@@ -798,6 +833,7 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
                       max={MAX_LINE_HIGHLIGHT_RADIUS}
                       step={1}
                       value={backgroundRadius}
+                      style={sliderStyle(backgroundRadius, 0, MAX_LINE_HIGHLIGHT_RADIUS)}
                       onPointerDown={() => onRecordSnapshot(doc)}
                       onChange={(e) =>
                         onUpdate({ backgroundRadius: Number(e.target.value) }, false)
@@ -821,7 +857,7 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
       </div>
 
       {/* Layout & Transform */}
-      <div className="space-y-4 border-t border-[#1F1F23] pt-5">
+      <div className="space-y-4 border-t border-ds-divider pt-5">
         <WidthControl
           key={layer.id}
           layer={layer}
@@ -831,19 +867,21 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
         />
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-[#8E8E93]">Opacidade</span>
-              <span className="font-ui-mono text-[#E4E4E7]">
+              <span className="studio-field-label">Opacidade</span>
+              <span className="font-ui-mono text-ds-text">
                 {Math.round(layer.opacity * 100)}%
               </span>
             </div>
             <input
               type="range"
+              aria-label="Opacidade do texto"
               min={0.1}
               max={1}
               step={0.02}
               value={layer.opacity}
+              style={sliderStyle(layer.opacity, 0.1, 1)}
               onPointerDown={() => onRecordSnapshot(doc)}
               onChange={(e) =>
                 onUpdate({ opacity: Number(e.target.value) }, false)
@@ -852,17 +890,19 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
             />
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-[#8E8E93]">Rotação</span>
-              <span className="font-ui-mono text-[#E4E4E7]">{layer.rotation}°</span>
+              <span className="studio-field-label">Rotação</span>
+              <span className="font-ui-mono text-ds-text">{layer.rotation}°</span>
             </div>
             <input
               type="range"
+              aria-label="Rotação do texto"
               min={-180}
               max={180}
               step={1}
               value={layer.rotation}
+              style={sliderStyle(layer.rotation, -180, 180)}
               onPointerDown={() => onRecordSnapshot(doc)}
               onChange={(e) =>
                 onUpdate({ rotation: Number(e.target.value) }, false)
@@ -895,13 +935,16 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
   onUpdate,
   onRecordSnapshot,
 }) => {
+  const checkId = useId();
+  const mentionId = useId();
+  const taskTitleId = useId();
   return (
     <div className="space-y-5">
       {/* Clock Specific Fields */}
       {layer.widgetType === 'clock' && layer.clock && (
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <span className="text-[11px] font-medium text-[#A1A1AA]">
+            <span className="studio-section-title block">
               Visual do relógio
             </span>
             <SegmentedControl
@@ -913,7 +956,7 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-[11px] font-medium text-[#A1A1AA]">Horário</span>
+            <span className="studio-field-label block">Horário</span>
             <SegmentedControl
               value={layer.clock.mode}
               onChange={(mode) => onUpdate({ clock: { ...layer.clock!, mode } }, true)}
@@ -927,6 +970,7 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
             {layer.clock.mode === 'manual' && (
               <input
                 type="text"
+                aria-label="Horário manual"
                 maxLength={5}
                 value={layer.clock.manualTime}
                 onChange={(e) =>
@@ -936,12 +980,12 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
                   )
                 }
                 placeholder="06:26"
-                className="mt-1.5 w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs font-ui-mono text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
+                className="studio-input mt-1.5 w-full rounded-lg px-2.5 py-1.5 text-xs font-ui-mono"
               />
             )}
           </div>
 
-          <label className="flex items-center justify-between text-xs text-[#D4D4D8] cursor-pointer">
+          <label className="flex min-h-7 items-center justify-between text-xs text-ds-text-secondary cursor-pointer">
             <span>Exibir data abaixo da hora</span>
             <input
               type="checkbox"
@@ -952,7 +996,7 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
                   true
                 )
               }
-              className="accent-[#F4F4F5] h-3.5 w-3.5 cursor-pointer"
+              className="accent-ds-accent h-4 w-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent"
             />
           </label>
         </div>
@@ -961,16 +1005,17 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
       {/* Check Widget Specific Fields */}
       {layer.widgetType === 'check' && layer.check && (
         <div className="space-y-1.5">
-          <label className="text-[11px] font-medium text-[#A1A1AA]">
+          <label htmlFor={checkId} className="studio-section-title block">
             Texto do check
           </label>
           <input
+            id={checkId}
             type="text"
             value={layer.check.text}
             onChange={(e) =>
               onUpdate({ check: { ...layer.check!, text: e.target.value } }, true)
             }
-            className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
+            className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs"
           />
         </div>
       )}
@@ -979,7 +1024,7 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
       {layer.widgetType === 'mention' && layer.mention && (
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <span className="text-[11px] font-medium text-[#A1A1AA]">Tipo de selo</span>
+            <span className="studio-section-title block">Tipo de selo</span>
             <SegmentedControl
               value={layer.mention.kind}
               onChange={(kind) => onUpdate({ mention: { ...layer.mention!, kind } }, true)}
@@ -992,8 +1037,9 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-[#A1A1AA]">Texto</label>
+            <label htmlFor={mentionId} className="studio-field-label block">Texto</label>
             <input
+              id={mentionId}
               type="text"
               value={layer.mention.label}
               onChange={(e) =>
@@ -1002,7 +1048,7 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
                   true
                 )
               }
-              className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
+              className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs"
             />
           </div>
         </div>
@@ -1012,37 +1058,39 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
       {layer.widgetType === 'taskList' && layer.taskList && (
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-[#A1A1AA]">
+            <label htmlFor={taskTitleId} className="studio-section-title block">
               Título
             </label>
             <input
+              id={taskTitleId}
               type="text"
               value={layer.taskList.title}
               onChange={(e) =>
                 onUpdate({ taskList: { ...layer.taskList!, title: e.target.value } }, true)
               }
-              className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
+              className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs"
             />
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-[11px] font-medium text-[#A1A1AA]">
+            <span className="studio-field-label block">
               Tarefas ({layer.taskList.items.length})
             </span>
-            <div className="space-y-1 max-h-[200px] overflow-y-auto pr-1">
+            <div className="space-y-1.5 max-h-[200px] overflow-y-auto pr-1">
               {layer.taskList.items.map((item, index) => (
                 <div key={item.id} className="group flex items-center gap-1">
                   <input
                     type="text"
+                    aria-label={`Tarefa ${index + 1}`}
                     value={item.text}
                     onChange={(e) => {
                       const newItems = [...layer.taskList!.items];
                       newItems[index] = { ...newItems[index], text: e.target.value };
                       onUpdate({ taskList: { ...layer.taskList!, items: newItems } }, true);
                     }}
-                    className="flex-1 rounded-md bg-[#18181B] border border-[#27272A] px-2 py-1 text-[11px] text-[#F4F4F5] focus:border-[#52525B] focus:outline-none"
+                    className="studio-input min-w-0 flex-1 rounded-md px-2 py-1 text-[11px]"
                   />
-                  <div className="flex items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-0.5 shrink-0">
                     <button
                       type="button"
                       aria-label="Mover tarefa para cima"
@@ -1052,9 +1100,9 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
                         [newItems[index - 1], newItems[index]] = [newItems[index], newItems[index - 1]];
                         onUpdate({ taskList: { ...layer.taskList!, items: newItems } }, true);
                       }}
-                      className="p-1 rounded text-[#8E8E93] hover:text-white disabled:opacity-30 cursor-pointer"
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-ds-text-metadata hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent disabled:opacity-35 cursor-pointer"
                     >
-                      <ArrowUpToLine size={11} />
+                      <ArrowUpToLine size={12} />
                     </button>
                     <button
                       type="button"
@@ -1065,9 +1113,9 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
                         [newItems[index], newItems[index + 1]] = [newItems[index + 1], newItems[index]];
                         onUpdate({ taskList: { ...layer.taskList!, items: newItems } }, true);
                       }}
-                      className="p-1 rounded text-[#8E8E93] hover:text-white disabled:opacity-30 cursor-pointer"
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-ds-text-metadata hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent disabled:opacity-35 cursor-pointer"
                     >
-                      <ArrowDownToLine size={11} />
+                      <ArrowDownToLine size={12} />
                     </button>
                     <button
                       type="button"
@@ -1076,7 +1124,7 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
                         const newItems = layer.taskList!.items.filter((_, i) => i !== index);
                         onUpdate({ taskList: { ...layer.taskList!, items: newItems } }, true);
                       }}
-                      className="p-1 rounded text-[#8E8E93] hover:text-[#FCA5A5] hover:bg-[#27272A] transition-colors cursor-pointer"
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-ds-text-metadata hover:bg-ds-danger-bg hover:text-ds-danger-text focus-visible:outline-2 focus-visible:outline-ds-accent transition-colors cursor-pointer"
                     >
                       <Trash2 size={12} />
                     </button>
@@ -1090,13 +1138,13 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
                 const newItems = [...layer.taskList!.items, { id: createId('item'), text: '', done: false }];
                 onUpdate({ taskList: { ...layer.taskList!, items: newItems } }, true);
               }}
-              className="w-full rounded-lg border border-dashed border-[#27272A] py-2 text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] hover:border-[#52525B] transition-colors cursor-pointer bg-transparent"
+              className="w-full rounded-lg border border-dashed border-ds-border-control bg-ds-well py-2 text-[11px] font-medium text-ds-text-secondary hover:bg-ds-control hover:border-ds-border-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent transition-colors cursor-pointer"
             >
               + Adicionar tarefa
             </button>
           </div>
 
-          <label className="flex items-center justify-between text-xs text-[#D4D4D8] cursor-pointer">
+          <label className="flex min-h-7 items-center justify-between text-xs text-ds-text-secondary cursor-pointer">
             <span>Exibir porcentagem</span>
             <input
               type="checkbox"
@@ -1104,12 +1152,12 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
               onChange={(e) =>
                 onUpdate({ taskList: { ...layer.taskList!, showPercentage: e.target.checked } }, true)
               }
-              className="accent-[#F4F4F5] h-3.5 w-3.5 cursor-pointer"
+              className="accent-ds-accent h-4 w-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent"
             />
           </label>
 
           <div className="space-y-1.5">
-            <span className="text-[11px] font-medium text-[#A1A1AA]">Fundo</span>
+            <span className="studio-field-label block">Fundo</span>
             <SegmentedControl
               value={layer.taskList.backgroundMode}
               onChange={(backgroundMode) => onUpdate({ taskList: { ...layer.taskList!, backgroundMode } }, true)}
@@ -1124,13 +1172,14 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
               <div className="flex items-center gap-2 mt-1.5">
                 <input
                   type="color"
+                  aria-label="Cor de fundo personalizada da lista"
                   value={layer.taskList.customBackgroundColor}
                   onChange={(e) =>
                     onUpdate({ taskList: { ...layer.taskList!, customBackgroundColor: e.target.value } }, true)
                   }
-                  className="h-6 w-7 cursor-pointer rounded border border-[#52525B] bg-transparent"
+                  className="h-7 w-8 cursor-pointer rounded border border-ds-border-control bg-transparent focus-visible:outline-2 focus-visible:outline-ds-accent"
                 />
-                <span className="text-[10px] text-[#8E8E93] font-ui-mono">
+                <span className="text-[11px] text-ds-text-label font-ui-mono">
                   {layer.taskList.customBackgroundColor}
                 </span>
               </div>
@@ -1150,8 +1199,8 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
       )}
 
       {/* Widget Theme */}
-      <div className="space-y-1.5 border-t border-[#1F1F23] pt-5">
-        <span className="text-[11px] font-medium text-[#A1A1AA]">Tema visual</span>
+      <div className="space-y-1.5 border-t border-ds-divider pt-5">
+        <span className="studio-section-title block">Tema visual</span>
         <SegmentedControl
           value={layer.theme}
           onChange={(theme) => onUpdate({ theme }, true)}
@@ -1161,11 +1210,11 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
       </div>
 
       {/* Layout & Transform */}
-      <div className="space-y-4 border-t border-[#1F1F23] pt-5">
-        <div className="space-y-1.5">
+      <div className="space-y-4 border-t border-ds-divider pt-5">
+        <div className="space-y-1">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[#8E8E93]">Escala</span>
-            <span className="font-ui-mono text-[#E4E4E7]">
+            <span className="studio-field-label">Escala</span>
+            <span className="font-ui-mono text-ds-text">
               {Math.round(layer.scale * 100)}%
             </span>
           </div>
@@ -1177,6 +1226,7 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
             max={MAX_WIDGET_SCALE}
             step={0.01}
             value={layer.scale}
+            style={sliderStyle(layer.scale, MIN_WIDGET_SCALE, MAX_WIDGET_SCALE)}
             onPointerDown={() => onRecordSnapshot(doc)}
             onChange={(e) => onUpdate({ scale: Number(e.target.value) }, false)}
             className="studio-slider"
@@ -1192,19 +1242,21 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
         />
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-[#8E8E93]">Opacidade</span>
-              <span className="font-ui-mono text-[#E4E4E7]">
+              <span className="studio-field-label">Opacidade</span>
+              <span className="font-ui-mono text-ds-text">
                 {Math.round(layer.opacity * 100)}%
               </span>
             </div>
             <input
               type="range"
+              aria-label="Opacidade do widget"
               min={0.1}
               max={1}
               step={0.02}
               value={layer.opacity}
+              style={sliderStyle(layer.opacity, 0.1, 1)}
               onPointerDown={() => onRecordSnapshot(doc)}
               onChange={(e) =>
                 onUpdate({ opacity: Number(e.target.value) }, false)
@@ -1213,17 +1265,19 @@ const WidgetInspectorControls: React.FC<WidgetInspectorControlsProps> = ({
             />
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-[#8E8E93]">Rotação</span>
-              <span className="font-ui-mono text-[#E4E4E7]">{layer.rotation}°</span>
+              <span className="studio-field-label">Rotação</span>
+              <span className="font-ui-mono text-ds-text">{layer.rotation}°</span>
             </div>
             <input
               type="range"
+              aria-label="Rotação do widget"
               min={-180}
               max={180}
               step={1}
               value={layer.rotation}
+              style={sliderStyle(layer.rotation, -180, 180)}
               onPointerDown={() => onRecordSnapshot(doc)}
               onChange={(e) =>
                 onUpdate({ rotation: Number(e.target.value) }, false)
@@ -1274,7 +1328,7 @@ function WidthControl({ layer, formatId, width, onUpdate }: {
 
   return (
     <div className="flex items-end gap-2">
-      <label className="min-w-0 flex-1 space-y-1.5 text-[11px] font-medium text-[#8E8E93]">
+      <label className="min-w-0 flex-1 space-y-1.5 text-[11px] font-medium text-ds-text-muted">
         <span>Largura (px)</span>
         <input
           type="number"
@@ -1292,7 +1346,7 @@ function WidthControl({ layer, formatId, width, onUpdate }: {
             }
             if (event.key === 'Enter') event.currentTarget.blur();
           }}
-          className="h-8 w-full rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 font-ui-mono text-xs text-[#F4F4F5] outline-none focus:border-[#52525B] disabled:opacity-55"
+          className="studio-input h-8 w-full rounded-lg px-2.5 font-ui-mono text-xs disabled:opacity-55"
         />
       </label>
       {!proportional && !automatic && (
@@ -1301,7 +1355,7 @@ function WidthControl({ layer, formatId, width, onUpdate }: {
           disabled={layer.locked}
           onClick={() => onUpdate({ manualWidth: undefined })}
           title="Voltar à largura automática"
-          className="h-8 rounded-lg bg-[#18181B] px-2.5 text-[11px] font-medium text-[#D4D4D8] hover:bg-[#222226] hover:text-white disabled:opacity-55 transition-colors cursor-pointer"
+          className="studio-press studio-btn-secondary h-8 rounded-lg px-2.5 text-[11px] disabled:opacity-55"
         >
           Auto
         </button>
@@ -1319,8 +1373,8 @@ function ColorControl({ label, value, onChange }: {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <label htmlFor={id} className="text-[11px] font-medium text-[#A1A1AA]">{label}</label>
-        <span className="font-ui-mono text-[10px] text-[#8E8E93] uppercase">{value}</span>
+        <label htmlFor={id} className="studio-field-label">{label}</label>
+        <span className="font-ui-mono text-[10px] text-ds-text-label uppercase">{value}</span>
       </div>
       <div className="flex items-center justify-between gap-1.5">
         {TEXT_COLOR_SWATCHES.map((color) => {
@@ -1332,14 +1386,14 @@ function ColorControl({ label, value, onChange }: {
               aria-label={`${label} ${color}`}
               aria-pressed={selected}
               onClick={() => onChange(color)}
-              className="group flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
+              className="group flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent"
             >
               <span
                 aria-hidden="true"
                 className={`block size-5 rounded-full transition-transform duration-150 studio-ease group-hover:scale-110 group-active:scale-95 ${
                   selected
-                    ? 'ring-2 ring-white ring-offset-2 ring-offset-[#111113]'
-                    : 'ring-1 ring-white/15'
+                    ? 'ring-2 ring-ds-accent ring-offset-2 ring-offset-ds-panel'
+                    : 'ring-1 ring-ds-border-control'
                 }`}
                 style={{ backgroundColor: color }}
               />
@@ -1348,11 +1402,11 @@ function ColorControl({ label, value, onChange }: {
         })}
         <label
           title="Escolher outra cor"
-          className="group relative flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full"
+          className="group relative flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ds-accent"
         >
           <span
             aria-hidden="true"
-            className="block size-5 rounded-full ring-1 ring-[#52525B] transition-transform duration-150 studio-ease group-hover:scale-110 group-hover:ring-[#E4E4E7]"
+            className="block size-5 rounded-full ring-1 ring-ds-border-control transition-transform duration-150 studio-ease group-hover:scale-110 group-hover:ring-ds-border-hover"
             style={{
               background:
                 'conic-gradient(from 0deg, #f43f5e, #f59e0b, #22c55e, #3b82f6, #a855f7, #f43f5e)',
@@ -1406,7 +1460,7 @@ function FocusDaysInspectorFields({
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
-        <span className="text-[11px] font-medium text-[#A1A1AA]">Formato</span>
+        <span className="studio-section-title block">Formato</span>
         <SegmentedControl
           value={data.visual}
           onChange={(visual) => onChange({ visual })}
@@ -1419,7 +1473,7 @@ function FocusDaysInspectorFields({
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor={titleId} className="text-[11px] font-medium text-[#A1A1AA]">
+        <label htmlFor={titleId} className="studio-field-label block">
           Título
         </label>
         <input
@@ -1428,22 +1482,22 @@ function FocusDaysInspectorFields({
           value={data.title}
           placeholder="Dias de Foco"
           onChange={(e) => onChange({ title: e.target.value })}
-          className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#52525B] focus:outline-none"
+          className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs"
         />
       </div>
 
       <div className="grid grid-cols-2 gap-2.5">
         <div className="space-y-1.5">
-          <label htmlFor={currentId} className="text-[11px] font-medium text-[#A1A1AA]">
+          <label htmlFor={currentId} className="studio-field-label block">
             Dia atual
           </label>
-          <div className="flex items-center rounded-lg border border-[#27272A] bg-[#18181B] focus-within:border-[#52525B]">
+          <div className="flex items-center rounded-lg border border-ds-border-control bg-ds-well focus-within:border-ds-accent focus-within:outline-2 focus-within:outline-ds-accent">
             <button
               type="button"
               aria-label="Diminuir dia atual"
               disabled={currentDay <= 0}
               onClick={() => commitDays(currentDay - 1, totalDays)}
-              className="flex h-8 w-7 shrink-0 items-center justify-center text-[#A1A1AA] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
+              className="flex h-8 w-7 shrink-0 items-center justify-center rounded-l-md text-ds-text-secondary hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent disabled:opacity-35 transition-colors cursor-pointer"
             >
               <Minus size={12} />
             </button>
@@ -1479,14 +1533,14 @@ function FocusDaysInspectorFields({
                   e.currentTarget.blur();
                 }
               }}
-              className="h-8 w-full min-w-0 bg-transparent text-center font-ui-mono text-xs text-[#F4F4F5] outline-none"
+              className="h-8 w-full min-w-0 bg-transparent text-center font-ui-mono text-xs text-ds-text outline-none"
             />
             <button
               type="button"
               aria-label="Aumentar dia atual"
               disabled={currentDay >= totalDays}
               onClick={() => commitDays(currentDay + 1, totalDays)}
-              className="flex h-8 w-7 shrink-0 items-center justify-center text-[#A1A1AA] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
+              className="flex h-8 w-7 shrink-0 items-center justify-center rounded-r-md text-ds-text-secondary hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent disabled:opacity-35 transition-colors cursor-pointer"
             >
               <Plus size={12} />
             </button>
@@ -1494,7 +1548,7 @@ function FocusDaysInspectorFields({
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor={totalId} className="text-[11px] font-medium text-[#A1A1AA]">
+          <label htmlFor={totalId} className="studio-field-label block">
             Período (dias)
           </label>
           <input
@@ -1535,13 +1589,13 @@ function FocusDaysInspectorFields({
                 e.currentTarget.blur();
               }
             }}
-            className="h-8 w-full rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 text-center font-ui-mono text-xs text-[#F4F4F5] outline-none focus:border-[#52525B]"
+            className="studio-input h-8 w-full rounded-lg px-2.5 text-center font-ui-mono text-xs"
           />
         </div>
       </div>
 
       <div className="space-y-1.5">
-        <span className="text-[11px] font-medium text-[#A1A1AA]">Períodos rápidos</span>
+        <span className="studio-field-label block">Períodos rápidos</span>
         <div className="grid grid-cols-5 gap-1">
           {FOCUS_DAY_PRESETS.map((preset) => {
             const active = totalDays === preset;
@@ -1551,10 +1605,10 @@ function FocusDaysInspectorFields({
                 type="button"
                 aria-pressed={active}
                 onClick={() => commitDays(currentDay, preset)}
-                className={`h-7 rounded-md font-ui-mono text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`h-7 rounded-md border font-ui-mono text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ds-accent ${
                   active
-                    ? 'bg-[#F4F4F5] text-[#09090B]'
-                    : 'bg-[#18181B] text-[#A1A1AA] hover:bg-[#222226] hover:text-[#F4F4F5]'
+                    ? 'border-ds-accent-border bg-ds-accent-bg text-ds-accent font-semibold'
+                    : 'border-ds-border-control bg-ds-control text-ds-text-secondary hover:bg-ds-hover hover:border-ds-border-hover hover:text-white'
                 }`}
               >
                 {preset}d
@@ -1647,9 +1701,9 @@ function BackgroundVideoControls({
   };
 
   return (
-    <section aria-label="Vídeo na exportação" className="space-y-3 border-b border-[#1F1F23] pb-4">
+    <section aria-label="Vídeo na exportação" className="space-y-3 border-b border-ds-divider pb-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[11px] font-medium text-[#A1A1AA]">Vídeo na exportação</h3>
+        <h3 className="studio-section-title">Vídeo na exportação</h3>
         <button
           type="button"
           disabled={!hasOverrides}
@@ -1659,7 +1713,7 @@ function BackgroundVideoControls({
               true,
             )
           }
-          className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[#E4E4E7] hover:bg-[#222226] disabled:opacity-35 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-not-allowed"
+          className="flex items-center gap-1 rounded-md border border-ds-border-subtle px-2 py-1 text-[11px] font-medium text-ds-text-secondary hover:bg-ds-hover hover:border-ds-border-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent disabled:opacity-35 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-not-allowed"
         >
           <RotateCcw size={11} aria-hidden="true" />
           Resetar
@@ -1667,7 +1721,7 @@ function BackgroundVideoControls({
       </div>
 
       <div className="space-y-1.5">
-        <span className="text-[11px] text-[#8E8E93]">Áudio do arquivo final</span>
+        <span className="studio-field-label block">Áudio do arquivo final</span>
         <SegmentedControl
           value={background.videoMuted ? 'mute' : 'keep'}
           onChange={(value) =>
@@ -1679,15 +1733,15 @@ function BackgroundVideoControls({
             { value: 'mute', label: 'Silenciar' },
           ]}
         />
-        <p className="text-[10px] leading-relaxed text-[#71717A]">
+        <p className="text-[11px] leading-relaxed text-ds-text-metadata">
           Silenciar remove a trilha de áudio no MP4 final. O som do palco muta só a edição.
         </p>
       </div>
 
       <div className="space-y-2">
         <div className="flex items-center justify-between text-[11px]">
-          <span className="text-[#8E8E93]">Corte temporal (s)</span>
-          <span className="font-ui-mono text-[10px] text-[#D4D4D8] tabular-nums">
+          <span className="studio-field-label">Corte temporal (s)</span>
+          <span className="font-ui-mono text-[10px] text-ds-text-secondary tabular-nums">
             {exportWindow.clipDuration !== null
               ? `${exportWindow.hasTrim ? 'Trecho' : 'Total'}: ${exportWindow.clipDuration.toFixed(1)}s`
               : 'Sem limite'}
@@ -1697,7 +1751,7 @@ function BackgroundVideoControls({
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label htmlFor={startId} className="text-[10px] text-[#8E8E93]">
+              <label htmlFor={startId} className="text-[11px] text-ds-text-label">
                 Início
               </label>
               {videoTrimContext && (
@@ -1705,7 +1759,7 @@ function BackgroundVideoControls({
                   type="button"
                   title="Usar tempo atual do vídeo como início"
                   onClick={() => commitStart(videoTrimContext.getCurrentTime())}
-                  className="text-[10px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+                  className="min-h-6 rounded border border-ds-border-subtle bg-ds-control px-2 py-0.5 text-[10px] font-medium text-ds-text-secondary hover:bg-ds-hover hover:border-ds-border-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent transition-colors cursor-pointer"
                 >
                   Atual
                 </button>
@@ -1721,13 +1775,13 @@ function BackgroundVideoControls({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}
-              className="h-8 w-full rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 font-ui-mono text-xs text-[#F4F4F5] outline-none focus:border-[#52525B]"
+              className="studio-input h-8 w-full rounded-lg px-2.5 font-ui-mono text-xs"
             />
           </div>
 
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label htmlFor={endId} className="text-[10px] text-[#8E8E93]">
+              <label htmlFor={endId} className="text-[11px] text-ds-text-label">
                 Fim
               </label>
               {videoTrimContext && (
@@ -1735,7 +1789,7 @@ function BackgroundVideoControls({
                   type="button"
                   title="Usar tempo atual do vídeo como fim"
                   onClick={() => commitEnd(String(roundTenths(videoTrimContext.getCurrentTime())))}
-                  className="text-[10px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+                  className="min-h-6 rounded border border-ds-border-subtle bg-ds-control px-2 py-0.5 text-[10px] font-medium text-ds-text-secondary hover:bg-ds-hover hover:border-ds-border-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent transition-colors cursor-pointer"
                 >
                   Atual
                 </button>
@@ -1752,7 +1806,7 @@ function BackgroundVideoControls({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}
-              className="h-8 w-full rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 font-ui-mono text-xs text-[#F4F4F5] placeholder-[#71717A] outline-none focus:border-[#52525B]"
+              className="studio-input h-8 w-full rounded-lg px-2.5 font-ui-mono text-xs"
             />
           </div>
         </div>

@@ -86,7 +86,7 @@ function AccountWorkspace({ userId, profile, signOut, offline, canSync }: {
           <button type="button" className={primaryButton} onClick={importData} disabled={importing || signingOut}>
             {importing ? 'Importando…' : 'Confirmar importação'}
           </button>
-          <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-zinc-800 pt-3">
+          <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-ds-divider pt-3">
             <button type="button" className={textButton} disabled={importing || signingOut} onClick={() => {
               declineLegacyEditorData(userId);
               setOfferImport(false);
@@ -103,7 +103,7 @@ function AccountWorkspace({ userId, profile, signOut, offline, canSync }: {
   }
 
   return (
-    <Suspense fallback={<AuthScreen title="Daily Studio"><p role="status" className="text-sm text-zinc-400">Abrindo editor…</p></AuthScreen>}>
+    <Suspense fallback={<AuthScreen title="Daily Studio"><p role="status" className="text-sm text-ds-text-label">Abrindo editor…</p></AuthScreen>}>
       <Editor userId={userId} profile={profile} offline={offline} canSync={canSync} onSignOut={leave} signingOut={signingOut} signOutError={signOutError} />
     </Suspense>
   );
@@ -227,7 +227,7 @@ export function AuthGate() {
 
   // Anonymous revalidation also happens when someone returns from their email inbox.
   if (lastCheck === 'initial' && session.isPending) {
-    return <AuthScreen title="Daily Studio"><p role="status" className="text-sm text-zinc-400">Verificando sessão…</p></AuthScreen>;
+    return <AuthScreen title="Daily Studio"><p role="status" className="text-sm text-ds-text-label">Verificando sessão…</p></AuthScreen>;
   }
 
   if (!verifiedId) {

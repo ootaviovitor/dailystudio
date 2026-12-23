@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { authClient } from './client';
 import { AuthErrorMessage, AuthScreen, fieldInput, primaryButton, textButton } from './AuthScreen';
 import { getAuthFailure } from './errors';
@@ -54,6 +56,7 @@ export function AuthForms({ unverifiedEmail, onSessionChange }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [showPassword, setShowPassword] = useState(false);
   const isCodeStep = step === 'verify' || step === 'reset';
   const needsPassword = step === 'signIn' || step === 'signUp' || step === 'reset';
 
@@ -61,6 +64,7 @@ export function AuthForms({ unverifiedEmail, onSessionChange }: {
     setStep(next);
     setError(undefined);
     setNotice(message);
+    setShowPassword(false);
   }
 
   async function run(action: () => Promise<void>, fallback: string) {
@@ -156,43 +160,78 @@ export function AuthForms({ unverifiedEmail, onSessionChange }: {
 
   return (
     <AuthScreen title={steps[step].title} description={description}>
+      {(step === 'signIn' || step === 'signUp') && (
+        <div className="mb-5">
+          <SegmentedControl
+            value={step}
+            onChange={(next) => { if (!busy) goTo(next); }}
+            ariaLabel="Modo de autenticação"
+            roleMode="tablist"
+            options={[
+              { value: 'signIn' as const, label: 'Entrar' },
+              { value: 'signUp' as const, label: 'Criar conta' },
+            ]}
+          />
+        </div>
+      )}
       <form key={step} onSubmit={submit} className="space-y-4" aria-busy={busy}>
         <fieldset disabled={busy} className="space-y-4">
           {step === 'signUp' && (
-            <label className="block space-y-1.5 text-sm font-medium">
+            <label className="block space-y-1.5 text-sm font-medium text-ds-text-secondary">
               <span>Nome</span>
               <input className={fieldInput} name="name" autoComplete="name" required />
             </label>
           )}
           {!isCodeStep && (
-            <label className="block space-y-1.5 text-sm font-medium">
+            <label className="block space-y-1.5 text-sm font-medium text-ds-text-secondary">
               <span>E-mail</span>
               <input className={fieldInput} name="email" type="email" autoComplete="email" value={email}
                 onChange={(event) => setEmail(event.target.value)} required />
             </label>
           )}
           {isCodeStep && (
-            <label className="block space-y-1.5 text-sm font-medium">
+            <label className="block space-y-1.5 text-sm font-medium text-ds-text-secondary">
               <span>Código de verificação</span>
               <input className={`${fieldInput} font-ui-mono`} name="otp" inputMode="numeric" autoComplete="one-time-code"
-                pattern="[0-9]+" required />
+                placeholder="000000" pattern="[0-9]+" required />
             </label>
           )}
           {needsPassword && (
-            <label className="block space-y-1.5 text-sm font-medium">
+            <label className="block space-y-1.5 text-sm font-medium text-ds-text-secondary">
               <span>{step === 'reset' ? 'Nova senha' : 'Senha'}</span>
-              <input className={fieldInput} name="password" type="password" maxLength={128}
-                minLength={step === 'signIn' ? undefined : 8}
-                autoComplete={step === 'signIn' ? 'current-password' : 'new-password'} required />
-              {step !== 'signIn' && <span className="block text-xs font-normal text-zinc-400">Use pelo menos 8 caracteres.</span>}
+              <div className="relative">
+                <input
+                  className={`${fieldInput} pr-11`}
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  maxLength={128}
+                  minLength={step === 'signIn' ? undefined : 8}
+                  autoComplete={step === 'signIn' ? 'current-password' : 'new-password'}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((current) => !current)}
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  aria-pressed={showPassword}
+                  className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-ds-text-label hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+              {step !== 'signIn' && <span className="block text-xs font-normal text-ds-text-label">Use pelo menos 8 caracteres.</span>}
             </label>
           )}
         </fieldset>
         {error && <AuthErrorMessage>{error}</AuthErrorMessage>}
-        {notice && <p role="status" className="text-sm leading-5 text-zinc-300">{notice}</p>}
+        {notice && (
+          <p role="status" className="rounded-lg border border-ds-border-subtle bg-ds-control px-3 py-2.5 text-sm leading-5 text-ds-text-secondary">
+            {notice}
+          </p>
+        )}
         <button type="submit" className={primaryButton} disabled={busy}>{busy ? 'Aguarde…' : steps[step].submit}</button>
       </form>
-      <div className="mt-4 flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-zinc-800 pt-3">
+      <div className="mt-4 flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-ds-divider pt-3">
         {step === 'signIn' ? (
           <>
             <button type="button" className={textButton} onClick={() => goTo('signUp')} disabled={busy}>Criar conta</button>

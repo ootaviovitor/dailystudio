@@ -819,20 +819,20 @@ function WorkspaceEditor({
         />
 
         {hasStatusAlert && (
-          <div className="studio-panel-enter flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#1F1F23] bg-[#141417] px-4 py-2 text-xs text-[#E4E4E7]">
+          <div className="studio-panel-enter flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-ds-divider bg-ds-elevated px-4 py-2 text-xs text-ds-text-secondary">
             {workspace.storageError && (
               <>
-                <span role="alert" className="text-[#FCA5A5]">Falha no salvamento neste navegador.</span>
-                <button type="button" className="font-medium underline underline-offset-4 hover:text-white cursor-pointer" onClick={store.retryDocument}>
+                <span role="alert" className="text-ds-danger-text">Falha no salvamento neste navegador.</span>
+                <button type="button" className="studio-btn-secondary rounded-md px-2 py-1 text-[11px]" onClick={store.retryDocument}>
                   Tentar novamente
                 </button>
               </>
             )}
-            {activeMediaError && <span role="alert" className="text-[#FCA5A5]">{activeMediaError}</span>}
-            {loadingMedia && <span role="status" className="text-[#A1A1AA]">Carregando mídia da tela…</span>}
+            {activeMediaError && <span role="alert" className="text-ds-danger-text">{activeMediaError}</span>}
+            {loadingMedia && <span role="status" className="text-ds-text-label">Carregando mídia da tela…</span>}
             {missingMedia && (
               <>
-                <span className="text-[#D4D4D8]">A mídia deste fundo não está disponível neste navegador.</span>
+                <span className="text-ds-text-secondary">A mídia deste fundo não está disponível neste navegador.</span>
                 <input ref={reattachInput} type="file" className="hidden"
                   accept={storedBackground.type === 'video' ? 'video/mp4,video/webm,video/quicktime,.mov' : 'image/jpeg,image/png,image/webp'}
                   onChange={(event) => {
@@ -840,7 +840,7 @@ function WorkspaceEditor({
                     if (file) void selectMedia(file, storedBackground.type === 'video' ? 'video' : 'image', true);
                     event.currentTarget.value = '';
                   }} />
-                <button type="button" className="font-medium text-[#F4F4F5] underline underline-offset-4 hover:text-white cursor-pointer" onClick={() => reattachInput.current?.click()}>
+                <button type="button" className="studio-btn-secondary rounded-md px-2 py-1 text-[11px]" onClick={() => reattachInput.current?.click()}>
                   Selecionar mídia
                 </button>
               </>
@@ -848,9 +848,9 @@ function WorkspaceEditor({
             {activeConflict && (
               <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-amber-200">
                 <span role="status">Há outra edição deste projeto na sua conta. Seu rascunho está salvo neste navegador.</span>
-                <button type="button" disabled={!canSync || workspace.choosingVersion} className="font-medium underline underline-offset-4 disabled:opacity-50 cursor-pointer"
+                <button type="button" disabled={!canSync || workspace.choosingVersion} className="rounded-md border border-amber-400/50 bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-100 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-ds-accent disabled:opacity-50 cursor-pointer"
                   onClick={() => void workspace.chooseProjectConflict(activeEntry.document.id, activeConflict.revision, false)}>Usar a versão da conta</button>
-                <button type="button" disabled={!canSync || workspace.choosingVersion} className="font-medium underline underline-offset-4 disabled:opacity-50 cursor-pointer"
+                <button type="button" disabled={!canSync || workspace.choosingVersion} className="rounded-md border border-amber-400/50 bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-100 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-ds-accent disabled:opacity-50 cursor-pointer"
                   onClick={() => void workspace.chooseProjectConflict(activeEntry.document.id, activeConflict.revision, true)}>Usar minha edição</button>
               </div>
             )}
@@ -912,6 +912,7 @@ function WorkspaceEditor({
                 if (mediaKey) setVideoDurationMeta({ key: mediaKey, duration });
               }}
               onBeginBackgroundMove={canFrame && movingBackground ? beginFramingGesture : undefined}
+              onExitBackgroundMove={exitBackgroundMove}
               onEffectiveScaleChange={setEffectiveScale}
               onSelectedWidthChange={reportSelectedWidth}
               onSelectLayer={store.setSelectedLayerId}

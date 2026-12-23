@@ -15,9 +15,9 @@ interface ScreenBarProps {
   duplicating: boolean;
 }
 
-const ghostIconClass = 'studio-press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-[#1E1E22] hover:text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] disabled:opacity-40 cursor-pointer';
-const optionClass = 'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#E4E4E7] hover:bg-[#222226] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] disabled:opacity-40 cursor-pointer transition-colors';
-const confirmButtonClass = 'flex h-7 items-center justify-center rounded-md border border-[#2E2E34] px-2.5 text-xs font-medium text-[#E4E4E7] hover:bg-[#222226] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] cursor-pointer transition-colors';
+const ghostIconClass = 'studio-press flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-ds-border-control bg-ds-control text-ds-text-secondary hover:bg-ds-hover hover:border-ds-border-hover hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent disabled:opacity-45 cursor-pointer';
+const optionClass = 'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-ds-text-secondary hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent disabled:opacity-45 cursor-pointer transition-colors';
+const confirmButtonClass = 'flex h-7 items-center justify-center rounded-md px-2.5 text-xs transition-colors';
 
 export function ScreenBar({
   screens, active, onSwitch, onAdd, onRename, onDuplicate, onMove, onDelete, onReset, duplicating,
@@ -74,7 +74,7 @@ export function ScreenBar({
   }
 
   return (
-    <section aria-label="Telas" className="relative z-30 flex min-w-0 shrink-0 items-center gap-1.5 border-b border-[#1F1F23] bg-[#0D0D0F] px-3 py-1.5 select-none">
+    <section aria-label="Telas" className="relative z-30 flex min-w-0 shrink-0 items-center gap-1.5 border-b border-ds-divider bg-ds-rail px-3 py-1.5 select-none">
       <div ref={list} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5" aria-label="Telas do projeto">
         {screens.map((screen) => rename?.id === screen.id ? (
           <input
@@ -93,7 +93,7 @@ export function ScreenBar({
               event.stopPropagation();
               finishRename(event.key === 'Enter', true);
             }}
-            className="h-7 w-36 shrink-0 rounded-md border border-[#52525B] bg-[#18181B] px-2.5 text-xs text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
+            className="studio-input h-7 w-36 shrink-0 rounded-md px-2.5 text-xs"
           />
         ) : (
           <button
@@ -104,7 +104,7 @@ export function ScreenBar({
             title={`${screen.name} · Duplo clique para renomear`}
             onClick={() => { close(); onSwitch(screen.id); }}
             onDoubleClick={() => startRename(screen)}
-            className="studio-press h-7 max-w-40 shrink-0 truncate rounded-md px-2.5 text-xs text-[#8E8E93] hover:bg-[#18181B] hover:text-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-[#E4E4E7] aria-[current=true]:bg-[#222226] aria-[current=true]:font-medium aria-[current=true]:text-[#F4F4F5] cursor-pointer"
+            className="studio-press h-7 max-w-40 shrink-0 truncate rounded-md border border-transparent px-2.5 text-xs text-ds-text-label hover:border-ds-border-subtle hover:bg-ds-control hover:text-ds-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent aria-[current=true]:border-ds-accent-border aria-[current=true]:bg-ds-accent-bg aria-[current=true]:font-semibold aria-[current=true]:text-ds-text cursor-pointer"
           >
             {screen.name}
           </button>
@@ -139,7 +139,7 @@ export function ScreenBar({
           <Ellipsis size={15} aria-hidden="true" />
         </button>
         {panel && (
-          <div className="studio-popover absolute right-0 top-full z-40 mt-1.5 w-56 rounded-lg border border-[#27272A] bg-[#18181B] p-1.5 shadow-2xl">
+          <div className="studio-popover studio-popover-surface absolute right-0 top-full z-40 mt-1.5 w-56 rounded-lg p-1.5">
             {panel === 'actions' && (
               <>
                 <button type="button" className={optionClass} onClick={() => startRename(active)}>
@@ -157,12 +157,12 @@ export function ScreenBar({
                   onClick={() => { onMove(active.id, 1); close(true); }}>
                   <ArrowRight size={14} aria-hidden="true" /> Mover para a direita
                 </button>
-                <div className="my-1 h-px bg-[#27272A]" />
+                <div className="my-1 h-px bg-ds-divider" />
                 <button type="button" className={optionClass} disabled={!active.layers.length}
                   onClick={() => { onReset(); close(true); }}>
                   <RotateCcw size={14} aria-hidden="true" /> Limpar camadas da tela
                 </button>
-                <button type="button" className={`${optionClass} text-[#FCA5A5]`} disabled={screens.length === 1}
+                <button type="button" className={`${optionClass} text-ds-danger-text hover:bg-ds-danger-bg`} disabled={screens.length === 1}
                   onClick={() => setPanel('delete')}>
                   <Trash2 size={14} aria-hidden="true" /> Excluir tela
                 </button>
@@ -170,10 +170,10 @@ export function ScreenBar({
             )}
             {panel === 'delete' && (
               <div className="space-y-3 p-2">
-                <p className="break-words text-xs text-[#E4E4E7]">Excluir “{active.name}”?</p>
+                <p className="break-words text-xs text-ds-text-secondary">Excluir “{active.name}”?</p>
                 <div className="flex justify-end gap-2">
-                  <button autoFocus type="button" className={confirmButtonClass} onClick={() => close(true)}>Cancelar</button>
-                  <button type="button" className={`${confirmButtonClass} border-[#4C1D24] text-[#FCA5A5] hover:bg-[#26171A]`}
+                  <button autoFocus type="button" className={`${confirmButtonClass} studio-btn-secondary`} onClick={() => close(true)}>Cancelar</button>
+                  <button type="button" className={`${confirmButtonClass} studio-btn-danger`}
                     onClick={() => { onDelete(active.id); close(true); }}>Excluir</button>
                 </div>
               </div>

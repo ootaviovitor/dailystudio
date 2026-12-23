@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  AlertTriangle, Archive, ArchiveRestore, ArrowLeft, ArrowRightLeft, ChevronDown, Copy, ExternalLink,
+  AlertTriangle, Archive, ArchiveRestore, ArrowLeft, ArrowRightLeft, ArrowUpDown, Copy, ExternalLink,
   FolderPlus, Info, LayoutGrid, LoaderCircle, LogOut, MoreHorizontal, Pencil, Plus, Search, Trash2,
   UserRound, X,
 } from 'lucide-react';
@@ -81,6 +81,7 @@ export function ProjectsLibrary({
   const [query, setQuery] = useState('');
   const [formatFilter, setFormatFilter] = useState<FormatFilter>('all');
   const [view, setView] = useState<LibraryView>('active');
+  const [sortBy, setSortBy] = useState<'recent' | 'name'>('recent');
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -88,6 +89,7 @@ export function ProjectsLibrary({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ tone: 'info' | 'warning' | 'error'; message: string } | null>(null);
   const accountRef = useRef<HTMLDivElement>(null);
+  const accountButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!accountOpen) return;
@@ -113,7 +115,11 @@ export function ProjectsLibrary({
   const visibleProjects = viewProjects
     .filter((project) => formatFilter === 'all' || project.formatId === formatFilter)
     .filter((project) => !query.trim() || fold(project.name).includes(fold(query.trim())))
-    .sort((left, right) => right.updatedAt - left.updatedAt || left.name.localeCompare(right.name, 'pt-BR'));
+    .sort((left, right) =>
+      sortBy === 'name'
+        ? left.name.localeCompare(right.name, 'pt-BR') || right.updatedAt - left.updatedAt
+        : right.updatedAt - left.updatedAt || left.name.localeCompare(right.name, 'pt-BR'),
+    );
 
   const pendingDrafts = Object.values(data.projects).filter((entry) => entry.draft || entry.conflict).length;
   const hasPending = pendingDrafts > 0 || data.pendingDeletions.length > 0 || data.pending.length > 0;
@@ -252,34 +258,34 @@ export function ProjectsLibrary({
   const dialogProject = dialog && dialog.kind !== 'new' ? dialog.project : null;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#09090B] text-[#F4F4F5]">
-      <header className="relative z-30 flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[#1F1F23] bg-[#111113] px-3 select-none sm:px-4">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-ds-canvas text-ds-text">
+      <header className="relative z-30 flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-ds-divider bg-ds-panel px-3 select-none sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[#F4F4F5] text-[#191919]">
+            <div className="flex h-7 w-7 items-center justify-center rounded-md border border-ds-border-subtle bg-ds-control text-ds-text">
               <AppLogo className="h-[18px] w-auto" />
             </div>
-            <span className="hidden text-sm font-semibold tracking-tight text-[#F4F4F5] whitespace-nowrap sm:inline">
+            <span className="hidden text-sm font-semibold tracking-tight text-ds-text whitespace-nowrap sm:inline">
               Daily Studio
             </span>
           </div>
-          <span className="hidden text-[#3F3F46] sm:inline" aria-hidden="true">/</span>
-          <h1 className="truncate text-sm font-semibold tracking-tight text-[#F4F4F5]">Projetos</h1>
-          <span className="hidden rounded-full border border-[#27272A] bg-[#18181B] px-2 py-0.5 font-ui-mono text-[10px] text-[#A1A1AA] md:inline">
+          <span className="hidden text-ds-border-control sm:inline" aria-hidden="true">/</span>
+          <h1 className="truncate text-sm font-semibold tracking-tight text-ds-text">Projetos</h1>
+          <span className="hidden rounded-full border border-ds-border-subtle bg-ds-well px-2 py-0.5 font-ui-mono text-[10px] text-ds-text-label md:inline">
             {activeCount} {activeCount === 1 ? 'ativo' : 'ativos'}
           </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <span role="status" title={syncState.label} className="hidden items-center gap-1.5 text-[11px] text-[#8E8E93] lg:inline-flex">
-            <span className={`h-1.5 w-1.5 rounded-full ${syncDotClass}`} aria-hidden="true" />
-            <span>{syncState.label}</span>
+          <span role="status" title={syncState.label} className="inline-flex items-center gap-1.5 text-[11px] text-ds-text-label">
+            <span className={`h-2 w-2 rounded-full ${syncDotClass}`} aria-hidden="true" />
+            <span className="hidden lg:inline">{syncState.label}</span>
           </span>
           {canClose && (
             <button
               type="button"
               onClick={onClose}
-              className="studio-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#27272A] px-2.5 text-xs font-medium text-[#D4D4D8] hover:bg-[#1F1F23] hover:text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
+              className="studio-press studio-btn-secondary inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs"
             >
               <ArrowLeft size={13} aria-hidden="true" />
               <span className="hidden md:inline">Voltar ao editor</span>
@@ -289,19 +295,30 @@ export function ProjectsLibrary({
           <button
             type="button"
             onClick={() => { setMenuOpenId(null); setDialog({ kind: 'new' }); }}
-            className="studio-press inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#F4F4F5] px-3 text-xs font-semibold text-[#09090B] hover:bg-white cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4E4E7]"
+            className="studio-press studio-btn-primary inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs"
           >
             <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
             <span>Novo projeto</span>
           </button>
-          <div className="relative" ref={accountRef}>
+          <div
+            className="relative"
+            ref={accountRef}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && accountOpen) {
+                event.stopPropagation();
+                setAccountOpen(false);
+                accountButtonRef.current?.focus();
+              }
+            }}
+          >
             <button
+              ref={accountButtonRef}
               type="button"
               aria-expanded={accountOpen}
               aria-label="Conta"
               title={profile.email ?? 'Conta'}
               onClick={() => setAccountOpen((open) => !open)}
-              className="studio-press grid size-8 place-items-center overflow-hidden rounded-full bg-[#222226] text-xs font-semibold text-[#E4E4E7] ring-1 ring-inset ring-[#2E2E34] hover:bg-[#27272A] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4E4E7]"
+              className="studio-press grid size-8 place-items-center overflow-hidden rounded-full bg-ds-control text-xs font-semibold text-ds-text-secondary ring-1 ring-inset ring-ds-border-control hover:bg-ds-hover hover:ring-ds-border-hover cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent"
             >
               {profile.image && failedImage !== profile.image ? (
                 <img
@@ -318,27 +335,27 @@ export function ProjectsLibrary({
               )}
             </button>
             {accountOpen && (
-              <div className="studio-popover absolute right-0 top-full z-40 mt-1.5 w-60 rounded-lg border border-[#27272A] bg-[#18181B] p-1.5 shadow-2xl">
+              <div className="studio-popover studio-popover-surface absolute right-0 top-full z-40 mt-1.5 w-60 rounded-lg p-1.5">
                 <div className="px-2.5 py-2">
-                  <p className="break-all text-xs font-medium text-[#F4F4F5]">{profile.email || 'Conta'}</p>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#8E8E93]">
+                  <p className="break-all text-xs font-medium text-ds-text">{profile.email || 'Conta'}</p>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ds-text-label">
                     <span className={`h-1.5 w-1.5 rounded-full ${syncDotClass}`} aria-hidden="true" />
                     <span>{syncState.label}</span>
                   </p>
                 </div>
-                <div className="my-1 h-px bg-[#27272A]" />
+                <div className="my-1 h-px bg-ds-divider" />
                 <button
                   type="button"
                   disabled={signingOut}
                   onClick={() => void onSignOut()}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#E4E4E7] hover:bg-[#222226] disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-ds-text-secondary hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent disabled:opacity-50 cursor-pointer"
                 >
                   <LogOut size={14} aria-hidden="true" /> {signingOut ? 'Saindo…' : 'Sair'}
                 </button>
               </div>
             )}
             {signOutError && (
-              <p role="alert" className="absolute right-0 top-full z-50 mt-1.5 w-60 rounded-lg border border-[#4C1D24] bg-[#1F1215] p-2.5 text-xs text-[#FCA5A5]">
+              <p role="alert" className="absolute right-0 top-full z-50 mt-1.5 w-60 rounded-lg border border-ds-danger-border bg-ds-danger-bg p-2.5 text-xs text-ds-danger-text">
                 {signOutError}
               </p>
             )}
@@ -350,9 +367,9 @@ export function ProjectsLibrary({
         <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
           <div className="space-y-2.5">
             {workspace.storageError && (
-              <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[#4C1D24] bg-[#1F1215] px-4 py-3 text-xs text-[#FCA5A5]">
+              <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-ds-danger-border bg-ds-danger-bg px-4 py-3 text-xs text-ds-danger-text">
                 <span>Falha no salvamento neste navegador. Suas alterações podem não persistir.</span>
-                <button type="button" className="font-medium underline underline-offset-4 hover:text-white cursor-pointer" onClick={workspace.retryLoad}>
+                <button type="button" className="studio-btn-secondary rounded-md px-2.5 py-1 text-[11px]" onClick={workspace.retryLoad}>
                   Tentar novamente
                 </button>
               </div>
@@ -362,14 +379,14 @@ export function ProjectsLibrary({
                 role={feedback.tone === 'error' ? 'alert' : 'status'}
                 className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
                   feedback.tone === 'error'
-                    ? 'border-[#4C1D24] bg-[#1F1215] text-[#FCA5A5]'
+                    ? 'border-ds-danger-border bg-ds-danger-bg text-ds-danger-text'
                     : feedback.tone === 'warning'
-                      ? 'border-amber-500/25 bg-amber-500/10 text-amber-200'
-                      : 'border-[#27272A] bg-[#141417] text-[#D4D4D8]'
+                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-100'
+                      : 'border-ds-border-control bg-ds-elevated text-ds-text-secondary'
                 }`}
               >
                 <span className="leading-relaxed">{feedback.message}</span>
-                <button type="button" onClick={() => setFeedback(null)} aria-label="Fechar aviso" className="shrink-0 rounded p-0.5 hover:bg-white/10 cursor-pointer">
+                <button type="button" onClick={() => setFeedback(null)} aria-label="Fechar aviso" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer">
                   <X size={13} aria-hidden="true" />
                 </button>
               </div>
@@ -383,14 +400,14 @@ export function ProjectsLibrary({
                   role="status"
                   className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border px-4 py-3 text-xs ${
                     strong
-                      ? 'border-amber-500/25 bg-amber-500/10 text-amber-100'
-                      : 'border-[#27272A] bg-[#141417] text-[#D4D4D8]'
+                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-100'
+                      : 'border-ds-border-control bg-ds-elevated text-ds-text-secondary'
                   }`}
                 >
                   <div className="flex min-w-0 items-start gap-2.5">
                     {strong
                       ? <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-300" aria-hidden="true" />
-                      : <Info size={15} className="mt-0.5 shrink-0 text-[#A1A1AA]" aria-hidden="true" />}
+                      : <Info size={15} className="mt-0.5 shrink-0 text-ds-text-label" aria-hidden="true" />}
                     <span className="leading-relaxed">{notice.message}</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -399,7 +416,7 @@ export function ProjectsLibrary({
                         type="button"
                         disabled={Boolean(busyAction)}
                         onClick={() => void recoverProject(notice)}
-                        className="studio-press inline-flex h-7 items-center gap-1.5 rounded-md bg-[#F4F4F5] px-2.5 text-[11px] font-semibold text-[#09090B] hover:bg-white disabled:opacity-50 cursor-pointer"
+                        className="studio-press studio-btn-primary inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] disabled:opacity-50"
                       >
                         {busyAction?.startsWith('recover:')
                           ? <LoaderCircle size={12} className="animate-spin" aria-hidden="true" />
@@ -410,7 +427,7 @@ export function ProjectsLibrary({
                     <button
                       type="button"
                       onClick={() => void workspace.dismissNotice(notice.id)}
-                      className="rounded-md px-2 py-1 text-[11px] font-medium text-current opacity-75 underline underline-offset-4 hover:opacity-100 cursor-pointer"
+                      className="rounded-md border border-ds-border-subtle px-2.5 py-1 text-[11px] font-medium text-current hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
                     >
                       Dispensar
                     </button>
@@ -424,45 +441,62 @@ export function ProjectsLibrary({
             <div className="mt-5 space-y-3">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="relative w-full lg:max-w-sm">
-                  <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A]" aria-hidden="true" />
+                  <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ds-text-label" aria-hidden="true" />
                   <input
                     type="search"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Buscar projetos pelo nome"
                     aria-label="Buscar projetos pelo nome"
-                    className="h-9 w-full rounded-lg border border-[#27272A] bg-[#111113] pl-9 pr-9 text-xs text-[#F4F4F5] placeholder-[#71717A] outline-none transition-colors focus:border-[#52525B]"
+                    className="studio-input h-9 w-full rounded-lg pl-9 pr-9 text-xs"
                   />
                   {query && (
                     <button
                       type="button"
                       onClick={() => setQuery('')}
                       aria-label="Limpar busca"
-                      className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-[#A1A1AA] hover:bg-[#1F1F23] hover:text-white cursor-pointer"
+                      className="absolute right-1.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded text-ds-text-label hover:bg-ds-hover hover:text-white focus-visible:outline-2 focus-visible:outline-ds-accent cursor-pointer"
                     >
                       <X size={12} aria-hidden="true" />
                     </button>
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex rounded-lg border border-[#27272A] bg-[#111113] p-0.5" role="tablist" aria-label="Lista de projetos">
+                  <button
+                    type="button"
+                    onClick={() => setSortBy((current) => current === 'recent' ? 'name' : 'recent')}
+                    title="Alternar ordenação dos projetos"
+                    className="studio-press studio-btn-secondary inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs"
+                  >
+                    <ArrowUpDown size={12} aria-hidden="true" />
+                    <span>{sortBy === 'recent' ? 'Mais recentes' : 'Nome (A–Z)'}</span>
+                  </button>
+                  <div className="inline-flex rounded-lg border border-ds-border-subtle bg-ds-well p-1" role="tablist" aria-label="Lista de projetos">
                     <button
                       type="button"
                       role="tab"
                       aria-selected={view === 'active'}
                       onClick={() => setView('active')}
-                      className={`studio-press rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${view === 'active' ? 'bg-[#F4F4F5] text-[#09090B]' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'}`}
+                      className={`studio-press rounded-md border px-3 py-1 text-xs font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-ds-accent ${
+                        view === 'active'
+                          ? 'border-ds-accent-border bg-ds-accent-bg font-semibold text-ds-text'
+                          : 'border-transparent text-ds-text-label hover:text-white'
+                      }`}
                     >
-                      Ativos <span className="font-ui-mono text-[10px] opacity-70">{activeCount}</span>
+                      Ativos <span className="font-ui-mono text-[10px] text-ds-text-metadata">{activeCount}</span>
                     </button>
                     <button
                       type="button"
                       role="tab"
                       aria-selected={view === 'archived'}
                       onClick={() => setView('archived')}
-                      className={`studio-press rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${view === 'archived' ? 'bg-[#F4F4F5] text-[#09090B]' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'}`}
+                      className={`studio-press rounded-md border px-3 py-1 text-xs font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-ds-accent ${
+                        view === 'archived'
+                          ? 'border-ds-accent-border bg-ds-accent-bg font-semibold text-ds-text'
+                          : 'border-transparent text-ds-text-label hover:text-white'
+                      }`}
                     >
-                      Arquivados <span className="font-ui-mono text-[10px] opacity-70">{archivedCount}</span>
+                      Arquivados <span className="font-ui-mono text-[10px] text-ds-text-metadata">{archivedCount}</span>
                     </button>
                   </div>
                 </div>
@@ -473,10 +507,10 @@ export function ProjectsLibrary({
                   type="button"
                   aria-pressed={formatFilter === 'all'}
                   onClick={() => setFormatFilter('all')}
-                  className={`studio-press rounded-full border px-3 py-1 text-[11px] font-medium cursor-pointer ${
+                  className={`studio-press rounded-full border px-3 py-1 text-[11px] font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-ds-accent ${
                     formatFilter === 'all'
-                      ? 'border-[#F4F4F5] bg-[#F4F4F5] text-[#09090B]'
-                      : 'border-[#27272A] bg-[#111113] text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#F4F4F5]'
+                      ? 'border-ds-accent-border bg-ds-accent-bg font-semibold text-ds-accent'
+                      : 'border-ds-border-control bg-ds-control text-ds-text-secondary hover:border-ds-border-hover hover:bg-ds-hover hover:text-white'
                   }`}
                 >
                   Todos os formatos
@@ -488,17 +522,17 @@ export function ProjectsLibrary({
                     aria-pressed={formatFilter === format.id}
                     title={`${format.label} · ${format.width}×${format.height}`}
                     onClick={() => setFormatFilter(format.id)}
-                    className={`studio-press rounded-full border px-3 py-1 text-[11px] font-medium cursor-pointer ${
+                    className={`studio-press rounded-full border px-3 py-1 text-[11px] font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-ds-accent ${
                       formatFilter === format.id
-                        ? 'border-[#F4F4F5] bg-[#F4F4F5] text-[#09090B]'
-                        : 'border-[#27272A] bg-[#111113] text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#F4F4F5]'
+                        ? 'border-ds-accent-border bg-ds-accent-bg font-semibold text-ds-accent'
+                        : 'border-ds-border-control bg-ds-control text-ds-text-secondary hover:border-ds-border-hover hover:bg-ds-hover hover:text-white'
                     }`}
                   >
                     {format.aspectLabel}
                   </button>
                 ))}
                 {visibleProjects.length > 0 && (
-                  <span className="ml-auto text-[11px] text-[#71717A]">
+                  <span className="ml-auto text-[11px] text-ds-text-metadata">
                     {visibleProjects.length} {visibleProjects.length === 1 ? 'projeto' : 'projetos'}{formatFilterLabel}
                   </span>
                 )}
@@ -508,31 +542,31 @@ export function ProjectsLibrary({
 
           <section className="mt-5" aria-label="Projetos">
             {allProjects.length === 0 ? (
-              <div className="studio-panel-enter mx-auto mt-8 max-w-lg rounded-2xl border border-dashed border-[#27272A] bg-[#111113] px-6 py-12 text-center sm:px-10">
-                <div className="mx-auto grid size-12 place-items-center rounded-xl border border-[#27272A] bg-[#18181B] text-[#D4D4D8]">
+              <div className="studio-panel-enter mx-auto mt-8 max-w-lg rounded-2xl border border-dashed border-ds-border-control bg-ds-panel px-6 py-12 text-center sm:px-10">
+                <div className="mx-auto grid size-12 place-items-center rounded-xl border border-ds-border-subtle bg-ds-control text-ds-text-secondary">
                   <LayoutGrid size={20} aria-hidden="true" />
                 </div>
-                <h2 className="mt-4 text-base font-semibold tracking-tight text-[#F4F4F5]">Sua biblioteca está vazia</h2>
-                <p className="mx-auto mt-2 max-w-sm text-xs leading-relaxed text-[#A1A1AA]">
+                <h2 className="mt-4 text-base font-semibold tracking-tight text-ds-text">Sua biblioteca está vazia</h2>
+                <p className="mx-auto mt-2 max-w-sm text-xs leading-relaxed text-ds-text-label">
                   Crie seu primeiro projeto escolhendo story, feed ou quadrado. Ele fica salvo neste navegador e sincroniza na sua conta quando houver conexão.
                 </p>
                 <button
                   type="button"
                   onClick={() => setDialog({ kind: 'new' })}
-                  className="studio-press mx-auto mt-5 inline-flex h-9 items-center gap-2 rounded-lg bg-[#F4F4F5] px-4 text-xs font-semibold text-[#09090B] hover:bg-white cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4E4E7]"
+                  className="studio-press studio-btn-primary mx-auto mt-5 inline-flex h-9 items-center gap-2 rounded-lg px-4 text-xs"
                 >
                   <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
                   Criar primeiro projeto
                 </button>
               </div>
             ) : visibleProjects.length === 0 ? (
-              <div className="mx-auto mt-8 max-w-lg rounded-2xl border border-dashed border-[#27272A] bg-[#111113] px-6 py-10 text-center">
-                <div className="mx-auto grid size-11 place-items-center rounded-xl border border-[#27272A] bg-[#18181B] text-[#A1A1AA]">
+              <div className="mx-auto mt-8 max-w-lg rounded-2xl border border-dashed border-ds-border-control bg-ds-panel px-6 py-10 text-center">
+                <div className="mx-auto grid size-11 place-items-center rounded-xl border border-ds-border-subtle bg-ds-control text-ds-text-label">
                   {view === 'archived' && archivedCount === 0
                     ? <Archive size={18} aria-hidden="true" />
                     : <FolderPlus size={18} aria-hidden="true" />}
                 </div>
-                <h2 className="mt-4 text-sm font-semibold tracking-tight text-[#F4F4F5]">
+                <h2 className="mt-4 text-sm font-semibold tracking-tight text-ds-text">
                   {view === 'archived' && archivedCount === 0
                     ? 'Nenhum projeto arquivado'
                     : hasFilters
@@ -541,7 +575,7 @@ export function ProjectsLibrary({
                         ? 'Nenhum projeto arquivado'
                         : 'Nenhum projeto ativo'}
                 </h2>
-                <p className="mx-auto mt-2 max-w-sm text-xs leading-relaxed text-[#A1A1AA]">
+                <p className="mx-auto mt-2 max-w-sm text-xs leading-relaxed text-ds-text-label">
                   {view === 'archived' && archivedCount === 0
                     ? 'Projetos arquivados saem da lista principal, mas continuam guardados e podem ser restaurados quando você quiser.'
                     : hasFilters
@@ -555,7 +589,7 @@ export function ProjectsLibrary({
                     <button
                       type="button"
                       onClick={clearFilters}
-                      className="studio-press inline-flex h-8 items-center rounded-lg border border-[#27272A] px-3 text-xs font-medium text-[#E4E4E7] hover:bg-[#1F1F23] cursor-pointer"
+                      className="studio-press studio-btn-secondary inline-flex h-8 items-center rounded-lg px-3 text-xs"
                     >
                       Limpar filtros
                     </button>
@@ -564,7 +598,7 @@ export function ProjectsLibrary({
                     <button
                       type="button"
                       onClick={() => { setView('archived'); clearFilters(); }}
-                      className="studio-press inline-flex h-8 items-center rounded-lg border border-[#27272A] px-3 text-xs font-medium text-[#E4E4E7] hover:bg-[#1F1F23] cursor-pointer"
+                      className="studio-press studio-btn-secondary inline-flex h-8 items-center rounded-lg px-3 text-xs"
                     >
                       Ver arquivados
                     </button>
@@ -573,7 +607,7 @@ export function ProjectsLibrary({
                     <button
                       type="button"
                       onClick={() => setView('active')}
-                      className="studio-press inline-flex h-8 items-center rounded-lg border border-[#27272A] px-3 text-xs font-medium text-[#E4E4E7] hover:bg-[#1F1F23] cursor-pointer"
+                      className="studio-press studio-btn-secondary inline-flex h-8 items-center rounded-lg px-3 text-xs"
                     >
                       Ver ativos
                     </button>
@@ -582,7 +616,7 @@ export function ProjectsLibrary({
                     <button
                       type="button"
                       onClick={() => setDialog({ kind: 'new' })}
-                      className="studio-press inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#F4F4F5] px-3 text-xs font-semibold text-[#09090B] hover:bg-white cursor-pointer"
+                      className="studio-press studio-btn-primary inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs"
                     >
                       <Plus size={13} aria-hidden="true" /> Novo projeto
                     </button>
@@ -611,8 +645,8 @@ export function ProjectsLibrary({
                   return (
                     <article
                       key={project.id}
-                      className={`studio-panel-enter group relative flex flex-col rounded-2xl border bg-[#111113] p-3 transition-colors ${
-                        isActive ? 'border-[#3F3F46]' : 'border-[#1F1F23] hover:border-[#2E2E34]'
+                      className={`studio-panel-enter group relative flex flex-col rounded-2xl border bg-ds-panel p-3 transition-colors ${
+                        isActive ? 'border-ds-accent-border' : 'border-ds-border-subtle hover:border-ds-border-hover'
                       }`}
                     >
                       {archived ? thumbnail : (
@@ -621,7 +655,7 @@ export function ProjectsLibrary({
                           onClick={() => void openProject(project)}
                           disabled={Boolean(busyAction)}
                           aria-label={`Abrir ${project.name}`}
-                          className="block w-full rounded-xl text-left disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4E4E7] cursor-pointer"
+                          className="block w-full rounded-xl text-left disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent cursor-pointer"
                         >
                           {thumbnail}
                         </button>
@@ -629,28 +663,36 @@ export function ProjectsLibrary({
 
                       <div className="mt-3 flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1">
-                          <h3 className="truncate text-sm font-semibold tracking-tight text-[#F4F4F5]" title={project.name}>
+                          <h3 className="truncate text-sm font-semibold tracking-tight text-ds-text" title={project.name}>
                             {project.name}
                           </h3>
-                          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#A1A1AA]">
+                          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-ds-text-label">
                             <span>{format.label}</span>
-                            <span aria-hidden="true" className="text-[#52525B]">·</span>
+                            <span aria-hidden="true" className="text-ds-text-metadata">·</span>
                             <span className="font-ui-mono">{format.width}×{format.height}</span>
                           </p>
-                          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#71717A]">
+                          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-ds-text-metadata">
                             <span>{project.screenCount} {project.screenCount === 1 ? 'tela' : 'telas'}</span>
                             <span aria-hidden="true">·</span>
                             <span title={exactDate}>Atualizado {relative}</span>
                           </p>
                         </div>
-                        <div className="relative shrink-0">
+                        <div
+                          className="relative shrink-0"
+                          onKeyDown={(event) => {
+                            if (event.key === 'Escape' && menuOpen) {
+                              event.stopPropagation();
+                              setMenuOpenId(null);
+                            }
+                          }}
+                        >
                           <button
                             type="button"
                             aria-label={`Ações de ${project.name}`}
                             aria-expanded={menuOpen}
                             aria-haspopup="menu"
                             onClick={() => setMenuOpenId(menuOpen ? null : project.id)}
-                            className="studio-press grid size-7 place-items-center rounded-lg text-[#A1A1AA] hover:bg-[#1F1F23] hover:text-[#F4F4F5] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
+                            className="studio-press studio-btn-secondary grid size-8 place-items-center rounded-lg"
                           >
                             <MoreHorizontal size={15} aria-hidden="true" />
                           </button>
@@ -663,7 +705,7 @@ export function ProjectsLibrary({
                                 onClick={() => setMenuOpenId(null)}
                                 className="fixed inset-0 z-20 cursor-default"
                               />
-                              <div role="menu" className="studio-popover absolute right-0 top-full z-30 mt-1 w-52 rounded-xl border border-[#27272A] bg-[#18181B] p-1 shadow-2xl">
+                              <div role="menu" className="studio-popover studio-popover-surface absolute right-0 top-full z-30 mt-1 w-52 rounded-xl p-1">
                                 {!archived && (
                                   <MenuButton icon={<ExternalLink size={13} />} label="Abrir" onClick={() => void openProject(project)} />
                                 )}
@@ -699,7 +741,7 @@ export function ProjectsLibrary({
                                     onClick={() => void archiveProject(project)}
                                   />
                                 )}
-                                <div className="my-1 h-px bg-[#27272A]" />
+                                <div className="my-1 h-px bg-ds-divider" />
                                 <MenuButton
                                   icon={<Trash2 size={13} />}
                                   label="Excluir"
@@ -714,27 +756,28 @@ export function ProjectsLibrary({
 
                       <div className="mt-2.5 flex min-h-[20px] flex-wrap items-center gap-1.5">
                         {archived && (
-                          <span className="rounded-full border border-[#27272A] bg-[#18181B] px-2 py-0.5 text-[10px] font-medium text-[#A1A1AA]">
+                          <span className="rounded-full border border-ds-border-subtle bg-ds-control px-2 py-0.5 text-[10px] font-medium text-ds-text-label">
                             Arquivado
                           </span>
                         )}
                         {isActive && !archived && (
-                          <span className="rounded-full border border-[#27272A] bg-[#18181B] px-2 py-0.5 text-[10px] font-medium text-[#D4D4D8]">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-ds-accent-border bg-ds-accent-bg px-2 py-0.5 text-[10px] font-medium text-ds-text">
+                            <span className="h-1.5 w-1.5 rounded-full bg-ds-accent" aria-hidden="true" />
                             Aberto neste navegador
                           </span>
                         )}
                         {project.conflict && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-200">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-100">
                             <AlertTriangle size={10} aria-hidden="true" /> Conflito de edição
                           </span>
                         )}
                         {!project.conflict && project.pendingDraft && (
-                          <span className="rounded-full border border-[#2E2E34] bg-[#18181B] px-2 py-0.5 text-[10px] font-medium text-[#A1A1AA]">
+                          <span className="rounded-full border border-ds-border-subtle bg-ds-control px-2 py-0.5 text-[10px] font-medium text-ds-text-secondary">
                             Alterações locais
                           </span>
                         )}
                         {!project.pendingDraft && !project.conflict && !project.hasLocalDocument && (
-                          <span className="rounded-full border border-[#2E2E34] bg-[#18181B] px-2 py-0.5 text-[10px] font-medium text-[#A1A1AA]">
+                          <span className="rounded-full border border-ds-border-subtle bg-ds-control px-2 py-0.5 text-[10px] font-medium text-ds-text-secondary">
                             Na conta
                           </span>
                         )}
@@ -746,7 +789,7 @@ export function ProjectsLibrary({
                             type="button"
                             disabled={Boolean(busyAction)}
                             onClick={() => void restoreProject(project)}
-                            className="studio-press inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[#2E2E34] bg-[#18181B] px-3 text-xs font-semibold text-[#E4E4E7] hover:bg-[#222226] disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E4E4E7]"
+                            className="studio-press studio-btn-secondary inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-xs disabled:opacity-50"
                           >
                             {isRestoreBusy
                               ? <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
@@ -758,7 +801,7 @@ export function ProjectsLibrary({
                             type="button"
                             disabled={Boolean(busyAction)}
                             onClick={() => void openProject(project)}
-                            className="studio-press inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-[#F4F4F5] px-3 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4E4E7]"
+                            className="studio-press studio-btn-secondary inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-xs disabled:opacity-50"
                           >
                             {isOpenBusy
                               ? <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
@@ -823,10 +866,10 @@ function MenuButton({
       role="menuitem"
       disabled={disabled}
       onClick={onClick}
-      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer ${
+      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-ds-accent disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer ${
         danger
-          ? 'text-[#FCA5A5] hover:bg-[#2A161A]'
-          : 'text-[#D4D4D8] hover:bg-[#242429] hover:text-[#F4F4F5]'
+          ? 'text-ds-danger-text hover:bg-ds-danger-bg'
+          : 'text-ds-text-secondary hover:bg-ds-hover hover:text-white'
       }`}
     >
       <span className="shrink-0" aria-hidden="true">{icon}</span>

@@ -5,24 +5,34 @@ colors:
   primary: "#F4F4F5"
   primary-hover: "#FFFFFF"
   workspace: "#09090B"
-  rail: "#0D0D0F"
-  panel: "#111113"
-  dialog: "#141417"
-  control: "#18181B"
-  divider: "#1F1F23"
-  control-hover: "#222226"
-  stroke: "#27272A"
-  hover-stroke: "#3F3F46"
-  focus-stroke: "#52525B"
+  rail: "#0F0F13"
+  well: "#0C0C10"
+  panel: "#141419"
+  dialog: "#1B1B22"
+  control: "#1E1E26"
+  control-hover: "#272731"
+  active-neutral: "#30303C"
+  divider: "#2B2B34"
+  border-subtle: "#3B3B46"
+  stroke: "#777780"
+  hover-stroke: "#9696A0"
+  track: "#707079"
+  accent: "#5FBDF0"
+  accent-border: "#3B97C9"
+  accent-bg: "#152836"
   text-secondary: "#E4E4E7"
-  text-muted: "#A1A1AA"
-  text-label: "#8E8E93"
-  text-metadata: "#71717A"
-  error-bg: "#1F1215"
-  error-stroke: "#4C1D24"
-  error-text: "#FCA5A5"
-  rail-hover: "#161619"
-  text-subtle: "#D4D4D8"
+  text-muted: "#B4B4BC"
+  text-label: "#A1A1AA"
+  text-metadata: "#94949E"
+  text-dimmed: "#8D8D97"
+  danger-solid: "#C3222A"
+  danger-hover: "#AB0C1D"
+  error-bg: "#260D10"
+  error-stroke: "#B04D54"
+  error-text: "#FFA5A6"
+  success-bg: "#101E17"
+  success-stroke: "#38885F"
+  success-text: "#86EFAC"
 typography:
   title:
     fontFamily: "Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif"
@@ -58,11 +68,12 @@ typography:
     lineHeight: 1.333
     fontWeight: 500
 rounded:
-  track: "2px"
+  track: "3px"
   scrollbar: "3px"
   compact: "6px"
   control: "8px"
   card: "12px"
+  panel: "16px"
   round: "9999px"
 spacing:
   1: "4px"
@@ -84,49 +95,62 @@ components:
     height: "32px"
   export-button-hover:
     backgroundColor: "{colors.primary-hover}"
-  safe-area-button:
+  secondary-button:
     backgroundColor: "{colors.control}"
-    textColor: "{colors.text-subtle}"
+    borderColor: "{colors.stroke}"
+    textColor: "{colors.primary}"
     typography: "{typography.field-label}"
     rounded: "{rounded.control}"
-    padding: "0px 12px"
-    height: "32px"
-  safe-area-button-active:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.workspace}"
-  project-name:
-    backgroundColor: "transparent"
+  safe-area-button:
+    backgroundColor: "{colors.control}"
+    borderColor: "{colors.stroke}"
     textColor: "{colors.text-secondary}"
     typography: "{typography.field-label}"
+    rounded: "{rounded.control}"
+    padding: "0px 10px"
+    height: "32px"
+  safe-area-button-active:
+    backgroundColor: "{colors.accent-bg}"
+    borderColor: "{colors.accent-border}"
+    textColor: "{colors.accent}"
+  project-name:
+    backgroundColor: "{colors.well}"
+    borderColor: "{colors.stroke}"
+    textColor: "{colors.primary}"
+    typography: "{typography.field-label}"
     rounded: "{rounded.compact}"
-    padding: "4px 8px"
-    width: "180px"
+    padding: "4px 10px"
+    width: "176px"
   project-name-focus:
-    backgroundColor: "{colors.control}"
+    borderColor: "{colors.accent}"
   tool-tab:
     backgroundColor: "transparent"
     textColor: "{colors.text-label}"
     typography: "{typography.tool-label}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.card}"
     padding: "10px 0px"
     width: "54px"
   tool-tab-active:
-    backgroundColor: "{colors.control-hover}"
-    textColor: "{colors.primary-hover}"
+    backgroundColor: "{colors.accent-bg}"
+    borderColor: "{colors.accent-border}"
+    textColor: "{colors.accent}"
   upload-tile:
     backgroundColor: "{colors.control}"
-    textColor: "{colors.text-secondary}"
+    borderColor: "{colors.stroke}"
+    textColor: "{colors.primary}"
     typography: "{typography.field-label}"
-    rounded: "{rounded.control}"
-    padding: "14px 8px"
+    rounded: "{rounded.card}"
+    padding: "10px 6px"
   upload-tile-hover:
     backgroundColor: "{colors.control-hover}"
+    borderColor: "{colors.hover-stroke}"
   range-slider:
-    backgroundColor: "{colors.stroke}"
+    backgroundColor: "{colors.track}"
     rounded: "{rounded.track}"
-    height: "4px"
+    height: "5px"
   export-dialog:
     backgroundColor: "{colors.dialog}"
+    borderColor: "{colors.stroke}"
     textColor: "{colors.primary}"
     rounded: "{rounded.card}"
   layer-row:
@@ -134,10 +158,11 @@ components:
     textColor: "{colors.text-muted}"
     typography: "{typography.layer-label}"
     rounded: "{rounded.compact}"
-    padding: "6px 8px"
+    padding: "4px 8px"
   layer-row-selected:
-    backgroundColor: "{colors.control-hover}"
-    textColor: "{colors.primary-hover}"
+    backgroundColor: "{colors.accent-bg}"
+    borderColor: "{colors.accent-border}"
+    textColor: "{colors.primary}"
 ---
 
 # Design System: Daily Studio
@@ -146,86 +171,70 @@ components:
 
 **Creative North Star** · Digital darkroom
 
-Daily Studio is a digital darkroom for composing a vertical story with precise control. The preview stays between compact creation tools and a dedicated inspector. Numeric readouts, visible selection, and alignment guides give each edit a clear reference.
-
-Graphite surfaces and porcelain actions make the controls easy to scan. The artboard carries the workspace’s deepest shadow. Within the frame, photographs, gradients, expressive type, and widget themes belong to the composition.
+Daily Studio is a digital darkroom for composing vertical stories and posts with precise control. The preview stays between a floating light-table creation dock and a dedicated inspector. Calibrated graphite surface steps, crisp WCAG-verified control borders, and a restrained Optical Ice functional accent make tools, menus, and active selections unmistakable while keeping artwork color inside the frame.
 
 **Key characteristics**
 
-- Near-black dotted stage with a square-cornered 9:16 artboard.
-- Graphite panels with compact spacing and light action states.
-- Small sans-serif labels and tabular monospaced readouts.
+- Near-black dotted stage (`#09090B`) with a square-cornered artboard framed cleanly against dark backgrounds.
+- Floating tactile light-table left dock (`rounded-2xl`) and anchored topbar/inspector panels with distinct luminance elevation (`#0F0F13` rail, `#0C0C10` wells, `#141419` panels, `#1E1E26` controls, `#1B1B22` popovers/dialogs).
+- Reserved Porcelain (`#F4F4F5`) exclusively for primary creation/output CTAs, paired with Optical Ice (`#5FBDF0` / `#3B97C9` / `#152836`) for active navigation, toggles, selected layers, slider fill, and keyboard focus rings.
+- Small sans-serif labels and tabular monospaced readouts (`Plus Jakarta Sans` + `JetBrains Mono`).
 
 ## Colors
 
-The editor uses near-black and graphite surfaces with neutral state changes. Background presets, photos, and widget themes supply color inside the artboard.
+The editor pairs neutral dark graphite surfaces with high-contrast borders (`#777780`, ≥ 3:1 WCAG 1.4.11) and readable metadata (`#94949E`, ≥ 4.9:1 WCAG 1.4.3). Background presets, photos, and widget themes supply expressive color inside the artboard.
 
 ### Primary
 
-Use porcelain for the main export action, selected Safe Area, and strong text. The export button moves to white on hover.
+Use Porcelain (`#F4F4F5`, hover `#FFFFFF`, dark ink `#09090B`) strictly for the dominant primary CTA of each surface: `Exportar` in the editor topbar, `Adicionar texto` in the text drawer, `Novo projeto` in the library header, `Play` on the video scrubber, `Concluir`/`Fechar` in dialogs, and primary form submission in auth/mobile upload.
 
-### Tertiary
+### Functional Accent (Optical Ice)
 
-Export errors pair a dark red panel and red border with pale red copy. Normal export progress uses a white bar, gray track, and numeric readout.
+Use Optical Ice (`#5FBDF0` foreground/focus ring, `#3B97C9` border, `#152836` tinted fill) solely for active tool tabs, active `ScreenBar` screen tabs, `SegmentedControl` active thumbs, active `Safe Area` and `Mover fundo` toggles, selected layer rows, multi-selection reference layer outlines, slider progress tracks, and universal `:focus-visible` outlines.
 
-### Neutral
+### Semantic Status & Danger
 
-The stage is near-black, the tool rail sits a step lighter, and the main panels share a graphite fill. Control surfaces and hover fills add further tonal steps. Panel dividers and control borders carry the boundaries. Secondary labels recede through light gray, muted gray, and metadata gray.
+- **Error / Destructive**: Solid danger buttons use `#C3222A` (hover `#AB0C1D`) with white text (≥ 5.8:1). Error callouts pair `#260D10` surface, `#B04D54` border, and `#FFA5A6` text.
+- **Success**: Confirmation and live connection pills pair `#101E17` surface, `#38885F` border, and `#86EFAC` text.
+- **Warning / Conflict**: Sync conflict and warning banners use amber border/text accents over dark elevated panels.
+
+### Neutral Surfaces & Text
+
+- **Surfaces**: Stage `#09090B` -> Well `#0C0C10` -> Rail/ScreenBar `#0F0F13` -> Panel `#141419` -> Floating Dialog/Popover `#1B1B22` -> Control `#1E1E26` -> Hover `#272731` -> Active `#30303C`.
+- **Borders & Tracks**: Structural dividers `#2B2B34`; subtle framing `#3B3B46`; interactive control borders `#777780` (hover `#9696A0`); slider & progress tracks `#707079`.
+- **Typography**: Primary `#F4F4F5`, Secondary `#E4E4E7`, Muted `#B4B4BC`, Label `#A1A1AA`, Metadata `#94949E`, Dimmed interactive `#8D8D97`.
 
 ## Typography
 
-Plus Jakarta Sans sets the editor interface. The wordmark and export dialog title use 14 px semibold. Action labels and panel headings use 12 px semibold, while ordinary controls use 12 px medium. Panel captions use 11 px and the rail labels use 10 px medium. JetBrains Mono supplies tabular numerals for zoom, sizes, rotation angles, shortcut hints, playback, and export progress.
+Plus Jakarta Sans sets the editor interface (`--ds-text-*` tokens). Panel headings and section titles use uppercase tracking (`11px` semibold `0.06em` `#E4E4E7`) to clearly separate property groups from field labels (`11px–12px` medium `#B4B4BC`). JetBrains Mono (`font-ui-mono`) supplies tabular numerals for zoom, sizes, rotation angles, countdowns, dimensions, and playback readouts.
 
-Artwork typography is editable. The initial composition pairs a Playfair Display headline with a Space Mono caption. The available text families and the artwork presets are defined in `@src/data/presets.ts`.
+Artwork typography is editable and intentionally excluded from UI Chrome token restrictions (`src/data/presets.ts`, `src/components/widgets/`).
 
 ## Layout
 
-The 52 px top bar spans a full-viewport editor. Below it, the 68 px tool rail and the tool drawer sit to the left, the artboard stage takes the flexible center, and the inspector sits to the right. The panels scroll internally. The inspector anchors a separate layers list at the bottom, capped at 210 px.
-
-| Region | Default | At wider viewports |
-| --- | ---: | --- |
-| Project-name field | 180 px | 220 px at 1,024 px |
-| Tool drawer | 276 px | 292 px at 1,280 px |
-| Inspector | 296 px | 312 px at 1,280 px |
-
-The current layout retains its desktop columns at narrow widths. At 768 px, the center stage is narrower than the fit-scaled artboard and clips its sides. Panel bodies use 16 px padding, and control groups often use 6–8 px gaps. The centered stage uses 24 px padding and a 24 px dot grid. Fit zoom scales the 1,080 × 1,920 px artboard to the available stage, between 18% and 100%. Fixed 50%, 75%, and 100% views use the scrollable stage. A video background adds playback controls below the artboard.
-
-## Elevation & Depth
-
-The panels use flat fills and one-pixel dividers. The artboard gets the strongest depth cue, a broad black shadow and a faint white outline. Toolbar menus and the export dialog use heavier local shadows. The export dialog adds a translucent black scrim with a light blur, and optional frosted artwork styles use blur within the composition.
-
-## Shapes
-
-The artboard and panel edges are square. Compact fields and layer rows use 6 px corners, standard controls and rail tabs use 8 px, and larger cards and the export dialog use 12 px. Range thumbs and the progress track are fully rounded. Circular artboard handles and thin white guides stay legible over changing media.
+The 52 px top bar spans a full-viewport editor. Below it, the floating light-table dock (`64 px` / `70 px` rail + collapsible drawer, auto-collapsed below `960 px` viewport width) sits on the left, the `ScreenBar` + `CanvasStage` occupy the flexible center, and the `Inspector` + bottom `Camadas` panel sit on the right.
 
 ## Components
 
-### Toolbar actions
+### Canonical Button Variants (`src/index.css`)
 
-`Exportar` uses a light fill with dark icon and text on a 32 px control. Paired undo and redo icons sit in a compact dark group and dim when unavailable. Zoom shows its value in mono. `Safe Area` uses a light fill only while enabled. Menus use bordered graphite surfaces with compact rows and tonal hover fills. The project name is a transparent inline field that gains a border on hover and a dark fill with a lighter border on focus.
+1. **Primary (`.studio-btn-primary`)**: Porcelain fill `#F4F4F5` -> `#FFFFFF` hover, `#09090B` text.
+2. **Secondary (`.studio-btn-secondary`)**: `#1E1E26` fill, `#777780` border, `#F4F4F5` text -> `#272731` / `#9696A0` hover.
+3. **Ghost (`.studio-btn-ghost`)**: Transparent resting surface, `#E4E4E7` text -> `#272731` fill + `#3B3B46` border on hover.
+4. **Danger (`.studio-btn-danger`)**: `#C3222A` fill, `#FFFFFF` text -> `#AB0C1D` hover.
 
-### Tool rail and tiles
+All interactive controls expose a `2px solid #5FBDF0` `:focus-visible` outline (`outline-offset: 2px`) and `>= 24×24 px` hit targets (WCAG 2.5.8).
 
-Stack a 17 px outline icon above a short label in each 54 px tab. Selected tabs use a graphite fill and white text. Media upload tiles use a two-column grid, each with a bordered surface, icon, title, and a small format hint. Preset thumbnails pair compact labels with previews and a visible selection stroke.
+### Source Files
 
-### Inspector and layers
-
-Group properties under a small title with a value readout beside each slider. The neutral range control uses a 4 px track and a 12 px white thumb. Layer rows pair a type icon and truncated title with visibility and lock controls. The selected row uses a tonal fill, and hidden layers appear dimmed. Control states transition briefly in place.
-
-### Artboard and guides
-
-The artboard clips its background and ordered layers to the vertical frame. Editing a selected layer adds a white outline, corner resize handles, and a rotation control when unlocked. Center snapping shows white horizontal or vertical guides. The optional Safe Area overlay places translucent bands at the top and bottom with dashed inner edges and simulated posting controls.
-
-### Export dialog
-
-The dialog is centered and capped at 420 px. A title row identifies the format, a status row pairs progress text with a monospaced percentage, and the footer holds the available action. The same panel shows completion or a bordered error block when export ends.
-
-Component sources are `@src/components/Topbar.tsx`, `@src/components/Sidebar.tsx`, `@src/components/Inspector.tsx`, `@src/components/CanvasStage.tsx`, and `@src/components/ExportModal.tsx`. Shared type, scrollbar, range, and stage styles are in `@src/index.css`.
+Editor chrome & surfaces live in `src/index.css`, `src/App.tsx`, `src/components/Topbar.tsx`, `src/components/Sidebar.tsx`, `src/components/ScreenBar.tsx`, `src/components/CanvasStage.tsx`, `src/components/Inspector.tsx`, `src/components/BackgroundFramingControls.tsx`, `src/components/SegmentedControl.tsx`, `src/components/ProjectsLibrary.tsx`, `src/components/ProjectDialogs.tsx`, `src/components/ProjectThumbnail.tsx`, `src/components/ExportModal.tsx`, `src/components/PhoneUploadModal.tsx`, `src/auth/AuthScreen.tsx`, `src/auth/AuthForms.tsx`, `src/phone/PhoneUploadPage.tsx`, and `src/phone/upload.css`.
 
 ## Do's and Don'ts
 
-- Do use porcelain for the main export action and the active Safe Area toggle.
-- Do anchor selection to a tonal fill in the tool rail and layer list.
-- Do use tabular numerals for zoom, time, dimensions, and editing values.
-- Don't bake selection outlines, snap guides, or safe-area overlays into exports.
-- Don't carry template colors or type styles into the editor controls.
+- Do reserve Porcelain `#F4F4F5` for the primary CTA of each surface; use Optical Ice `#5FBDF0` / `#3B97C9` / `#152836` for active states and focus rings.
+- Do give interactive inputs, buttons, and tracks explicit `>= 3.0:1` boundaries (`#777780` / `#707079`) and text `>= 4.5:1` (`#94949E` minimum).
+- Do keep layer actions, drag grips, and keyboard shortcuts visible without requiring hover or clearing selection.
+- Do use tabular numerals (`font-ui-mono`) for zoom, time, dimensions, and editing values.
+- Don't use one-sided vertical accent bars on rounded containers; use full borders, tints, or leading icons.
+- Don't bake selection outlines, snap guides, framing banners, or safe-area overlays into exports.
+- Don't carry artwork preset colors or display type styles into the editor controls.

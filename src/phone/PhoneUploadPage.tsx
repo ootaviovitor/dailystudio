@@ -58,6 +58,7 @@ export function PhoneUploadPage() {
   const [done, setDone] = useState<{ name: string; size: number; type: string }[]>([]);
   const galleryInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
+  const uploadAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const update = () => setToken(window.location.hash.replace(/^#/, ''));
@@ -114,16 +115,23 @@ export function PhoneUploadPage() {
     setError(null);
     setUploading(true);
     setProgress(0);
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
     try {
       await sendFileToSession({
         token,
         sessionId: status.session.id,
         file,
+        abortSignal: controller.signal,
         onProgress: setProgress,
       });
       setDone((files) => [...files, { name: file.name, size: file.size, type: file.type }]);
       setProgress(100);
     } catch (cause) {
+      if (controller.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) {
+        setError(null);
+        return;
+      }
       setError(messageFor(cause));
       if (cause instanceof UploadClientError && (cause.status === 410 || cause.code === 'UPLOAD_SESSION_EXPIRED')) {
         setPhase('expired');
@@ -131,6 +139,7 @@ export function PhoneUploadPage() {
         setPhase('invalid');
       }
     } finally {
+      if (uploadAbortRef.current === controller) uploadAbortRef.current = null;
       setUploading(false);
       if (galleryInput.current) galleryInput.current.value = '';
       if (cameraInput.current) cameraInput.current.value = '';
@@ -222,6 +231,14 @@ export function PhoneUploadPage() {
                   <div className="phone-progress-track">
                     <div className="phone-progress-bar" style={{ width: `${progress}%` }} />
                   </div>
+                  <button
+                    type="button"
+                    className="phone-button phone-button-secondary"
+                    style={{ marginTop: 12, minHeight: 40 }}
+                    onClick={() => uploadAbortRef.current?.abort()}
+                  >
+                    Cancelar envio
+                  </button>
                 </div>
               ) : (
                 <div className="phone-actions">
@@ -244,7 +261,12 @@ export function PhoneUploadPage() {
                 </div>
               )}
 
-              {error && <p className="phone-error" role="alert">{error}</p>}
+              {error && (
+                <p className="phone-error" role="alert">
+                  <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                  <span>{error}</span>
+                </p>
+              )}
 
               <div className="phone-limits">
                 <span><ImageIcon size={12} /> JPG · PNG · WEBP</span>

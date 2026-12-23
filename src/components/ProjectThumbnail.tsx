@@ -67,9 +67,9 @@ export function ProjectThumbnail({ project, account }: { project: LibraryProject
   const layerCount = project.document?.screens[0]?.layers.length ?? 0;
 
   return (
-    <div className="relative flex h-[216px] w-full items-center justify-center overflow-hidden rounded-xl border border-[#1F1F23] bg-[radial-gradient(circle_at_50%_35%,#161619_0%,#0C0C0F_72%)]">
+    <div className="relative flex h-[216px] w-full items-center justify-center overflow-hidden rounded-xl border border-ds-border-subtle bg-[radial-gradient(circle_at_50%_35%,#1b1b22_0%,#0c0c10_72%)]">
       <div
-        className="relative h-full shrink-0 overflow-hidden rounded-lg bg-[#111113] shadow-[0_18px_38px_rgba(0,0,0,0.55)] ring-1 ring-white/10"
+        className="relative h-full shrink-0 overflow-hidden rounded-lg bg-ds-panel shadow-[0_18px_38px_rgba(0,0,0,0.6)] ring-1 ring-white/20"
         style={{ aspectRatio: `${format.width} / ${format.height}` }}
       >
         <div className="absolute inset-0" style={fallbackStyle} aria-hidden="true" />
@@ -98,17 +98,17 @@ export function ProjectThumbnail({ project, account }: { project: LibraryProject
           />
         )}
         {showFallbackMedia && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[#52525B]">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-ds-text-metadata">
             <ImageOff size={18} strokeWidth={1.6} aria-hidden="true" />
             {missingLocalMedia && (
-              <span className="px-1 text-center text-[9px] font-medium leading-tight text-[#71717A]">
+              <span className="rounded bg-black/80 px-2 py-0.5 text-center text-[10px] font-medium leading-tight text-ds-text-secondary">
                 Mídia neste navegador
               </span>
             )}
           </div>
         )}
         {!showFallbackMedia && layerCount > 0 && (
-          <div className="absolute bottom-1.5 right-1.5 rounded bg-black/55 px-1.5 py-0.5 font-ui-mono text-[9px] text-white/75 backdrop-blur-sm">
+          <div className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 font-ui-mono text-[10px] text-ds-text">
             {layerCount} {layerCount === 1 ? 'camada' : 'camadas'}
           </div>
         )}

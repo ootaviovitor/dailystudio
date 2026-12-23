@@ -1,21 +1,27 @@
 :root {
   color-scheme: dark;
   --workspace: #09090b;
-  --rail: #0d0d0f;
-  --panel: #111113;
-  --dialog: #141417;
-  --control: #18181b;
-  --divider: #1f1f23;
-  --stroke: #27272a;
-  --hover-stroke: #3f3f46;
+  --rail: #0f0f13;
+  --panel: #141419;
+  --dialog: #1b1b22;
+  --control: #1e1e26;
+  --control-hover: #272731;
+  --divider: #2b2b34;
+  --stroke: #777780;
+  --hover-stroke: #9696a0;
+  --track: #707079;
+  --accent: #5fbdf0;
   --text: #f4f4f5;
   --text-secondary: #e4e4e7;
-  --text-muted: #a1a1aa;
-  --text-label: #8e8e93;
-  --text-metadata: #71717a;
-  --error-bg: #1f1215;
-  --error-stroke: #4c1d24;
-  --error-text: #fca5a5;
+  --text-muted: #b4b4bc;
+  --text-label: #a1a1aa;
+  --text-metadata: #94949e;
+  --error-bg: #260d10;
+  --error-stroke: #b04d54;
+  --error-text: #ffa5a6;
+  --success-bg: #101e17;
+  --success-stroke: #38885f;
+  --success-text: #86efac;
   font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
@@ -36,7 +42,7 @@ body {
   margin: 0;
   min-height: 100dvh;
   background:
-    radial-gradient(120% 70% at 50% -10%, rgba(63, 63, 70, 0.22), transparent 60%),
+    radial-gradient(120% 70% at 50% -10%, rgba(95, 189, 240, 0.08), transparent 60%),
     var(--workspace);
   color: var(--text);
 }
@@ -47,7 +53,7 @@ button {
 }
 
 button:focus-visible {
-  outline: 2px solid var(--text-secondary);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -82,9 +88,10 @@ button:focus-visible {
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 9px;
-  background: #f4f4f5;
-  color: #191919;
+  border-radius: 8px;
+  border: 1px solid #3b3b46;
+  background: var(--control);
+  color: var(--text);
 }
 
 .phone-brand-logo {
@@ -94,7 +101,7 @@ button:focus-visible {
 
 .phone-brand-name {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--text);
@@ -102,7 +109,7 @@ button:focus-visible {
 
 .phone-brand-sub {
   margin: 1px 0 0;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.4;
   color: var(--text-metadata);
 }
@@ -111,11 +118,11 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 8px;
-  border: 1px solid var(--divider);
+  padding: 5px 10px;
+  border: 1px solid #3b3b46;
   border-radius: 9999px;
-  background: rgba(17, 17, 19, 0.7);
-  font-size: 9px;
+  background: var(--panel);
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -126,15 +133,16 @@ button:focus-visible {
   display: flex;
   flex: 1;
   flex-direction: column;
+  justify-content: center;
   gap: 12px;
 }
 
 .phone-card {
   padding: 20px;
-  border: 1px solid var(--divider);
+  border: 1px solid #3b3b46;
   border-radius: 12px;
-  background: linear-gradient(180deg, rgba(24, 24, 27, 0.55), rgba(17, 17, 19, 0.9));
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, rgba(27, 27, 34, 0.92), rgba(20, 20, 25, 0.98));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 
 .phone-center {
@@ -151,33 +159,34 @@ button:focus-visible {
   align-items: center;
   gap: 7px;
   margin-bottom: 16px;
-  padding: 5px 9px;
-  border: 1px solid var(--divider);
+  padding: 5px 10px;
+  border: 1px solid var(--success-stroke);
   border-radius: 9999px;
-  background: var(--panel);
-  font-size: 10px;
+  background: var(--success-bg);
+  font-size: 11px;
   font-weight: 500;
-  color: var(--text-muted);
+  color: var(--success-text);
 }
 
 .phone-live-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 9999px;
-  background: #d4d4d8;
-  box-shadow: 0 0 0 3px rgba(212, 212, 216, 0.12);
+  background: #4ade80;
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.2);
 }
 
 .phone-mono {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
   letter-spacing: 0.02em;
-  color: var(--text-metadata);
+  color: var(--text-label);
 }
 
 .phone-title {
   margin: 0 0 6px;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.25;
@@ -186,18 +195,18 @@ button:focus-visible {
 
 .phone-muted {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
-  color: var(--text-label);
+  color: var(--text-muted);
 }
 
 .phone-small {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .phone-actions {
   display: grid;
-  gap: 9px;
+  gap: 10px;
   margin-top: 20px;
 }
 
@@ -207,11 +216,11 @@ button:focus-visible {
   justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   padding: 0 16px;
   border-radius: 8px;
   border: 1px solid transparent;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
@@ -232,11 +241,11 @@ button:focus-visible {
 .phone-button-secondary {
   background: var(--control);
   border-color: var(--stroke);
-  color: var(--text-secondary);
+  color: var(--text);
 }
 
 .phone-button-secondary:hover {
-  background: #222226;
+  background: var(--control-hover);
   border-color: var(--hover-stroke);
 }
 
@@ -247,9 +256,9 @@ button:focus-visible {
 .phone-progress {
   margin-top: 20px;
   padding: 14px;
-  border: 1px solid var(--divider);
-  border-radius: 9px;
-  background: var(--panel);
+  border: 1px solid #3b3b46;
+  border-radius: 8px;
+  background: var(--rail);
 }
 
 .phone-progress-head {
@@ -257,23 +266,23 @@ button:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
 }
 
 .phone-progress-track {
-  height: 4px;
+  height: 6px;
   margin-top: 10px;
   overflow: hidden;
-  border-radius: 2px;
-  background: var(--stroke);
+  border-radius: 3px;
+  background: var(--track);
 }
 
 .phone-progress-bar {
   height: 100%;
-  border-radius: 2px;
-  background: var(--text);
+  border-radius: 3px;
+  background: var(--accent);
   transition: width 160ms ease;
 }
 
@@ -284,7 +293,7 @@ button:focus-visible {
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid var(--divider);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-metadata);
 }
 
@@ -295,27 +304,32 @@ button:focus-visible {
 }
 
 .phone-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin: 14px 0 0;
-  padding: 9px 11px;
+  padding: 10px 12px;
   border: 1px solid var(--error-stroke);
   border-radius: 8px;
   background: var(--error-bg);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--error-text);
 }
 
 .phone-success {
   padding: 16px;
+  border-color: var(--success-stroke);
+  background: linear-gradient(180deg, rgba(16, 30, 23, 0.94), rgba(20, 20, 25, 0.98));
 }
 
 .phone-success-head {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--success-text);
 }
 
 .phone-file-list {
@@ -333,7 +347,7 @@ button:focus-visible {
   gap: 8px;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--divider);
+  border: 1px solid #3b3b46;
   border-radius: 8px;
   background: var(--panel);
 }
@@ -352,7 +366,7 @@ button:focus-visible {
 .phone-file-name {
   flex: 1;
   overflow: hidden;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -361,7 +375,7 @@ button:focus-visible {
 .phone-file-size {
   flex-shrink: 0;
   font-family: "JetBrains Mono", ui-monospace, monospace;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-metadata);
 }
 
@@ -383,7 +397,7 @@ button:focus-visible {
 
 .phone-footer p {
   margin: 0;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.7;
   color: var(--text-metadata);
 }

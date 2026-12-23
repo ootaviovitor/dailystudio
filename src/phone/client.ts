@@ -159,6 +159,7 @@ export async function sendFileToSession(input: {
   token: string;
   sessionId: string;
   file: File;
+  abortSignal?: AbortSignal;
   onProgress?: (percentage: number) => void;
 }) {
   const mime = resolveUploadMime(input.file);
@@ -176,12 +177,14 @@ export async function sendFileToSession(input: {
     }),
     contentType: mime,
     multipart: input.file.size > 8 * 1024 * 1024,
+    abortSignal: input.abortSignal,
     onUploadProgress: ({ percentage }) => input.onProgress?.(percentage),
   });
 
   const response = await fetch('/api/upload-complete', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal: input.abortSignal,
     body: JSON.stringify({ token: input.token, url: blob.url }),
   });
   return readResponse<{ file: Omit<UploadedFile, 'url'> }>(response);
