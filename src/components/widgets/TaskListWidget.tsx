@@ -65,7 +65,15 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({
   return (
     <div className="flex select-none flex-col" style={s.wrapper}>
       {showCard && (
-        <div className="rounded-[28px] px-8 py-6" style={backgroundStyle}>
+        <div
+          className="rounded-[28px] px-8 py-6"
+          data-frosted-surface={data.backgroundMode === 'card' && theme === 'frosted' ? 'true' : undefined}
+          data-frosted-kind={data.backgroundMode === 'card' && theme === 'frosted' ? 'rect' : undefined}
+          data-frosted-blur={data.backgroundMode === 'card' && theme === 'frosted' ? '26' : undefined}
+          data-frosted-radius={data.backgroundMode === 'card' && theme === 'frosted' ? '28' : undefined}
+          data-frosted-fill={data.backgroundMode === 'card' && theme === 'frosted' ? 'rgba(24,24,27,0.56)' : undefined}
+          style={backgroundStyle}
+        >
           <WidgetContent />
         </div>
       )}

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ProjectFormatId, TextLayer } from '../types';
+import { resolveSupportedFontWeight } from '../data/presets';
 import {
   getLayerLayoutWidth,
   getLayerScale,
@@ -48,8 +49,9 @@ function measureBackgroundGeometry(
   const transform = layer?.style.transform ?? '';
   const fragments: MeasuredLineBox[] = [];
   const lineHeight = parseFloat(getComputedStyle(text).lineHeight) || fontSize * 1.25;
-  let width = box.offsetWidth;
-  let height = box.offsetHeight;
+  const computedBox = getComputedStyle(box);
+  let width = parseFloat(computedBox.width) || box.offsetWidth;
+  let height = parseFloat(computedBox.height) || box.offsetHeight;
 
   try {
     // Take the line boxes from the live layout. Neutralizing rotation only
@@ -148,6 +150,7 @@ export function TextLayerContent({ layer, formatId = 'story', canvasScale, isEdi
   const backgroundOpacity = getTextBackgroundOpacity(layer);
   const backgroundRadius = getTextBackgroundRadius(layer);
   const glow = getTextGlowColor(layer);
+  const fontWeight = resolveSupportedFontWeight(layer.fontFamily, layer.fontWeight);
   const scale = canvasScale * getLayerScale(layer);
   const rotated = layer.rotation !== 0;
 
@@ -186,7 +189,7 @@ export function TextLayerContent({ layer, formatId = 'story', canvasScale, isEdi
     layer.fontSize,
     layer.text,
     layer.fontFamily,
-    layer.fontWeight,
+    fontWeight,
     layer.lineHeight,
     layer.textAlign,
     layer.width,
@@ -224,6 +227,13 @@ export function TextLayerContent({ layer, formatId = 'story', canvasScale, isEdi
       {showBackground && geometry.path && !isLineHighlight && (
         <div
           aria-hidden="true"
+          data-frosted-surface={isGlass ? 'true' : undefined}
+          data-frosted-kind={isGlass ? 'path' : undefined}
+          data-frosted-blur={isGlass ? '22' : undefined}
+          data-frosted-path={isGlass ? geometry.path : undefined}
+          data-frosted-fill={isGlass ? `color-mix(in srgb, ${layer.backgroundColor} 48%, transparent)` : undefined}
+          data-frosted-fill-base={isGlass ? layer.backgroundColor : undefined}
+          data-frosted-fill-alpha={isGlass ? '0.48' : undefined}
           className="pointer-events-none absolute inset-0"
           style={{
             clipPath: `path("${geometry.path}")`,
@@ -242,7 +252,7 @@ export function TextLayerContent({ layer, formatId = 'story', canvasScale, isEdi
         onFinishEdit={onFinishEdit}
         style={{
           minWidth: '1ch',
-          fontWeight: layer.fontWeight,
+          fontWeight,
           lineHeight: layer.lineHeight,
           textAlign: layer.textAlign,
           color: layer.color,

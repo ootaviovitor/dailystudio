@@ -79,16 +79,23 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           ) : (
             <>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-[#A1A1AA] truncate pr-3">
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="text-[#A1A1AA] leading-snug" aria-live="polite">
                   {state.statusText}
                 </span>
-                <span className="font-ui-mono font-medium text-[#F4F4F5] shrink-0">
+                <span className="font-ui-mono font-medium text-[#F4F4F5] tabular-nums shrink-0">
                   {state.progress}%
                 </span>
               </div>
 
-              <div className="h-2 w-full rounded-full bg-[#222226] overflow-hidden">
+              <div
+                role="progressbar"
+                aria-label={state.statusText || 'Progresso da exportação'}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={state.progress}
+                className="h-2 w-full rounded-full bg-[#222226] overflow-hidden"
+              >
                 <div
                   className="h-full rounded-full bg-[#F4F4F5] transition-[width] duration-300 studio-ease"
                   style={{ width: `${state.progress}%` }}

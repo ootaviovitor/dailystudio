@@ -51,6 +51,11 @@ export const MentionWidget: React.FC<MentionWidgetProps> = ({
   return (
     <div
       className="flex items-center gap-[16px] rounded-[24px] px-[34px] py-[20px] select-none"
+      data-frosted-surface={theme === 'frosted' ? 'true' : undefined}
+      data-frosted-kind={theme === 'frosted' ? 'rect' : undefined}
+      data-frosted-blur={theme === 'frosted' ? '20' : undefined}
+      data-frosted-radius={theme === 'frosted' ? '24' : undefined}
+      data-frosted-fill={theme === 'frosted' ? 'rgba(24, 24, 27, 0.48)' : undefined}
       style={styles[theme]}
     >
       {data.kind === 'location' ? (

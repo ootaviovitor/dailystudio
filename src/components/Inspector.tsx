@@ -45,7 +45,13 @@ import {
   WidgetLayer,
   WidgetTheme,
 } from '../types';
-import { createId, FONT_FAMILIES, TEXT_COLOR_SWATCHES } from '../data/presets';
+import {
+  createId,
+  FONT_FAMILIES,
+  FONT_SUPPORTED_WEIGHTS,
+  resolveSupportedFontWeight,
+  TEXT_COLOR_SWATCHES,
+} from '../data/presets';
 import { getFormatDimensionsLabel } from '../formats';
 import {
   FOCUS_DAY_PRESETS,
@@ -593,6 +599,8 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
   const backgroundOpacity = getTextBackgroundOpacity(layer);
   const backgroundRadius = getTextBackgroundRadius(layer);
   const effectiveFontSize = Math.round(layer.fontSize * scale);
+  const supportedWeights = FONT_SUPPORTED_WEIGHTS[layer.fontFamily];
+  const resolvedWeight = resolveSupportedFontWeight(layer.fontFamily, layer.fontWeight);
   return (
     <div className="space-y-5">
       {/* Text Content */}
@@ -630,9 +638,14 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
           <label className="text-[11px] font-medium text-[#A1A1AA]">Fonte</label>
           <select
             value={layer.fontFamily}
-            onChange={(e) =>
-              onUpdate({ fontFamily: e.target.value as FontFamilyName }, true)
-            }
+            onChange={(e) => {
+              const fontFamily = e.target.value as FontFamilyName;
+              const fontWeight = resolveSupportedFontWeight(fontFamily, layer.fontWeight);
+              onUpdate(
+                fontWeight !== layer.fontWeight ? { fontFamily, fontWeight } : { fontFamily },
+                true,
+              );
+            }}
             className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-2.5 py-2 text-xs text-[#F4F4F5] focus:border-[#52525B] focus:outline-none cursor-pointer"
           >
             {FONT_FAMILIES.map((f) => (
@@ -683,15 +696,19 @@ const TextInspectorControls: React.FC<TextInspectorControlsProps> = ({
           <div className="space-y-1.5">
             <span className="text-[11px] text-[#8E8E93]">Peso</span>
             <SegmentedControl
-              value={layer.fontWeight}
+              value={resolvedWeight}
               onChange={(fontWeight) => onUpdate({ fontWeight }, true)}
               ariaLabel="Peso da fonte"
               size="sm"
-              options={[
+              options={([
                 { value: 400 as const, label: 'Reg' },
                 { value: 600 as const, label: 'Semi' },
                 { value: 700 as const, label: 'Bold' },
-              ]}
+              ]).map((opt) => (
+                supportedWeights.includes(opt.value)
+                  ? opt
+                  : { ...opt, disabled: true, title: `${layer.fontFamily} não possui este peso` }
+              ))}
             />
           </div>
         </div>

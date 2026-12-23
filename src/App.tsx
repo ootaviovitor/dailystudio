@@ -9,16 +9,17 @@ import { ScreenBar } from './components/ScreenBar';
 import { Sidebar } from './components/Sidebar';
 import { CanvasStage } from './components/CanvasStage';
 import { Inspector } from './components/Inspector';
+import { ExportStageHost } from './components/ExportStageHost';
 import { ExportModal } from './components/ExportModal';
 import { PhoneUploadModal } from './components/PhoneUploadModal';
-import type { AccountProfile, BackgroundConfig, ExportProgressState, LayerWidth, StoryScreen } from './types';
+import type { AccountProfile, BackgroundConfig, ExportProgressState, LayerWidth, ProjectFormatId, StoryScreen } from './types';
 import { getFormatDimensionsLabel } from './formats';
 import type { StudioDragItem } from './utils/studioDrag';
 import {
   exportFileBase,
   exportStageAsPng,
   exportStageAsVideo,
-  getPreferredVideoMime,
+  getDefaultVideoExportLabel,
 } from './utils/exporter';
 import { measureLayerBounds, type Alignment } from './utils/layerAlignment';
 import { getBackgroundGeometry, type FramingGesture, type FramingPatch, type MediaSize } from './utils/backgroundFraming';
@@ -109,6 +110,7 @@ function WorkspaceEditor({
   const formatId = store.project.formatId;
   const dimensionsLabel = getFormatDimensionsLabel(formatId);
   const artboardRef = useRef<HTMLDivElement>(null);
+  const exportArtboardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
   const reattachInput = useRef<HTMLInputElement>(null);
@@ -118,6 +120,15 @@ function WorkspaceEditor({
     id: string; version: number; url?: string; name?: string | null; error?: string;
   }>();
   const [exportScreen, setExportScreen] = useState<StoryScreen>();
+  const [exportJob, setExportJob] = useState<{
+    id: symbol;
+    userId: string;
+    formatId: ProjectFormatId;
+    mode: 'png' | 'video';
+    filename: string;
+    background: BackgroundConfig;
+    controller: AbortController;
+  } | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [phoneUploadOpen, setPhoneUploadOpen] = useState(false);
   const [backgroundPreview, setBackgroundPreview] = useState<Partial<BackgroundConfig> | null>(null);
@@ -416,16 +427,86 @@ function WorkspaceEditor({
     store.setSelectedLayerId,
   ]);
 
-  async function handleExport(mode: 'png' | 'video') {
-    const artboard = artboardRef.current;
+  useEffect(() => {
+    if (!exportJob) return;
+    const exportArtboard = exportArtboardRef.current;
     const video = videoRef.current;
+    if (!exportArtboard) return;
+    const {
+      id,
+      userId: jobUserId,
+      formatId: jobFormatId,
+      mode,
+      filename,
+      background: jobBackground,
+      controller,
+    } = exportJob;
+    const imageEl = artboardRef.current?.querySelector<HTMLImageElement>('[data-export-background="true"] img');
+
+    void (async () => {
+      try {
+        if (mode === 'video') {
+          await exportStageAsVideo({
+            artboardEl: exportArtboard,
+            videoEl: video,
+            loadVideoBlob: async () => {
+              if (jobBackground.localMediaId) {
+                const stored = await readMedia(jobUserId, jobBackground.localMediaId);
+                if (stored?.file) return stored.file;
+              }
+              if (jobBackground.mediaUrl) {
+                const response = await fetch(jobBackground.mediaUrl, { signal: controller.signal });
+                if (response.ok) return await response.blob();
+              }
+              return null;
+            },
+            background: jobBackground,
+            filename,
+            formatId: jobFormatId,
+            signal: controller.signal,
+            onProgress: (progress, statusText, formatLabel) => {
+              if (!controller.signal.aborted) {
+                setExportState((prev) => ({ ...prev, progress, statusText, formatLabel: formatLabel ?? prev.formatLabel }));
+              }
+            },
+          });
+        } else {
+          await exportStageAsPng({
+            artboardEl: exportArtboard,
+            background: jobBackground,
+            filename,
+            formatId: jobFormatId,
+            videoEl: video,
+            imageEl,
+            signal: controller.signal,
+          });
+          if (!controller.signal.aborted) {
+            setExportState((prev) => ({ ...prev, progress: 100, statusText: `${filename}.png gerado com sucesso!` }));
+          }
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setExportState((prev) => ({
+          ...prev,
+          progress: 0,
+          error: error instanceof Error ? error.message : 'Não foi possível concluir a exportação.',
+        }));
+      } finally {
+        if (exportAbortRef.current === controller) exportAbortRef.current = null;
+        setExportJob((current) => (current?.id === id ? null : current));
+      }
+    })();
+  }, [exportJob]);
+
+  function handleExport(mode: 'png' | 'video') {
+    const artboard = artboardRef.current;
     if (!artboard || loadingMedia || exportState.active || exportAbortRef.current) return;
     if (missingMedia) {
       void store.setActiveTab('media');
       setExportState({ ...INITIAL_EXPORT_STATE, active: true, error: 'Selecione a mídia original ou escolha outro fundo antes de exportar.' });
       return;
     }
-    if (mode === 'video' && (!video || !hasVideoBackground)) return;
+    if (mode === 'video' && !hasVideoBackground) return;
 
     const filename = exportFileBase(store.project.projectName, store.doc.name,
       store.project.screens.findIndex(({ id }) => id === store.doc.id));
@@ -434,51 +515,29 @@ function WorkspaceEditor({
     exitBackgroundMove();
     store.setEditingLayerId(null);
     setExportScreen(store.doc);
+    setExportJob({
+      id: Symbol(),
+      userId,
+      formatId,
+      mode,
+      filename,
+      background,
+      controller,
+    });
     setExportState({
       active: true,
       mode,
       progress: mode === 'png' ? 35 : 4,
       statusText: mode === 'png' ? `Carregando fontes e gerando ${dimensionsLabel}…` : 'Preparando composição de vídeo…',
-      formatLabel: mode === 'png' ? 'PNG' : getPreferredVideoMime().label,
+      formatLabel: mode === 'png' ? 'PNG' : getDefaultVideoExportLabel(),
       error: null,
     });
-
-    try {
-      if (mode === 'video' && video) {
-        await exportStageAsVideo({
-          artboardEl: artboard,
-          videoEl: video,
-          background,
-          filename,
-          formatId,
-          signal: controller.signal,
-          onProgress: (progress, statusText, formatLabel) => {
-            if (!controller.signal.aborted) {
-              setExportState((prev) => ({ ...prev, progress, statusText, formatLabel: formatLabel ?? prev.formatLabel }));
-            }
-          },
-        });
-      } else {
-        await exportStageAsPng(artboard, background, filename, formatId, video, controller.signal);
-        if (!controller.signal.aborted) {
-          setExportState((prev) => ({ ...prev, progress: 100, statusText: `${filename}.png gerado com sucesso!` }));
-        }
-      }
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      setExportState((prev) => ({
-        ...prev,
-        progress: 0,
-        error: error instanceof Error ? error.message : 'Não foi possível concluir a exportação.',
-      }));
-    } finally {
-      if (exportAbortRef.current === controller) exportAbortRef.current = null;
-    }
   }
 
   const handleCloseExportModal = useCallback(() => {
     exportAbortRef.current?.abort();
     exportAbortRef.current = null;
+    setExportJob(null);
     setExportScreen(undefined);
     setExportState(INITIAL_EXPORT_STATE);
   }, []);
@@ -667,6 +726,14 @@ function WorkspaceEditor({
           />
         </div>
       </div>
+
+      {exportScreen && exportJob && (
+        <ExportStageHost
+          doc={{ ...exportScreen, background: exportJob.background }}
+          formatId={exportJob.formatId}
+          artboardRef={exportArtboardRef}
+        />
+      )}
 
       <ExportModal
         state={exportState}

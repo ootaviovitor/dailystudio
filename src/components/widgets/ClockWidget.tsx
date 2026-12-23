@@ -154,6 +154,11 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
       <div
         className="flex flex-col items-center justify-center whitespace-nowrap rounded-[42px] px-14 py-8 shadow-[0_24px_60px_rgba(0,0,0,0.35)]"
         data-clock-min-padding={14}
+        data-frosted-surface={theme === 'frosted' ? 'true' : undefined}
+        data-frosted-kind={theme === 'frosted' ? 'rect' : undefined}
+        data-frosted-blur={theme === 'frosted' ? '24' : undefined}
+        data-frosted-radius={theme === 'frosted' ? '42' : undefined}
+        data-frosted-fill={theme === 'frosted' ? 'rgba(24, 24, 27, 0.42)' : undefined}
         style={{
           ...surfaceStyle,
           ...clockWidth,
@@ -211,6 +216,11 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
   return (
     <div
       className="flex flex-col items-center whitespace-nowrap rounded-[36px] p-5 shadow-[0_28px_70px_rgba(0,0,0,0.48)]"
+      data-frosted-surface={theme === 'frosted' ? 'true' : undefined}
+      data-frosted-kind={theme === 'frosted' ? 'rect' : undefined}
+      data-frosted-blur={theme === 'frosted' ? '20' : undefined}
+      data-frosted-radius={theme === 'frosted' ? '36' : undefined}
+      data-frosted-fill={theme === 'frosted' ? 'rgba(18, 18, 21, 0.62)' : undefined}
       style={{
         backgroundColor: bezelBg,
         border: `2px solid ${bezelBorder}`,

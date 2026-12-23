@@ -1,7 +1,25 @@
-import { toPng } from 'html-to-image';
+import { domToCanvas } from 'modern-screenshot';
 import type { BackgroundConfig, ProjectFormatId } from '../types.ts';
 import { getFormat, getFormatDimensionsLabel } from '../formats.ts';
-import { getBackgroundGeometry } from './backgroundFraming.ts';
+import { getBackgroundGeometry, type MediaSize } from './backgroundFraming.ts';
+import {
+  compositeFrostedBackdrops,
+  extractFrostedRegions,
+  type FrostedRegion,
+} from './frostedBackdrop.ts';
+import {
+  createThrottledProgress,
+  estimateFallbackProgress,
+  getDefaultVideoExportLabel,
+  getPreferredVideoMime,
+  getVideoTargetBitrate,
+  hasWebCodecsSupport,
+  resolveTargetVideoFrameRate,
+  selectSupportedVideoFormats,
+  type VideoMimeCandidate,
+} from './videoExportHelpers.ts';
+
+export { getDefaultVideoExportLabel, getPreferredVideoMime };
 
 export function exportFileBase(project: string, screen: string, index: number) {
   const slug = (value: string, fallback: string) => value.normalize('NFD')
@@ -20,13 +38,58 @@ function triggerDownload(url: string, filename: string) {
   document.body.removeChild(link);
 }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+function loadImage(src: string, signal?: AbortSignal): Promise<HTMLImageElement> {
+  signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = (err) => reject(err);
+    const cleanup = () => {
+      img.onload = null;
+      img.onerror = null;
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(signal?.reason);
+    };
+    img.onload = () => {
+      cleanup();
+      resolve(img);
+    };
+    img.onerror = (err) => {
+      cleanup();
+      reject(err);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
     img.src = src;
+  });
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    if (canvas.toBlob) {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('Falha ao gerar arquivo PNG.'));
+      }, 'image/png');
+      return;
+    }
+    try {
+      const binary = window.atob(canvas.toDataURL('image/png').split(',')[1]);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      resolve(new Blob([bytes], { type: 'image/png' }));
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+function downloadCanvasAsPng(canvas: HTMLCanvasElement, filename: string) {
+  return canvasToBlob(canvas).then((blob) => {
+    const url = URL.createObjectURL(blob);
+    triggerDownload(url, `${filename}.png`);
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   });
 }
 
@@ -35,21 +98,28 @@ export function getExportSize(formatId: ProjectFormatId) {
   return { width, height };
 }
 
-function drawVideoFrame(
-  ctx: CanvasRenderingContext2D,
-  video: HTMLVideoElement,
+type Canvas2DContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+function renderCompositedFrame(
+  ctx: Canvas2DContext,
+  drawMedia: ((left: number, top: number, width: number, height: number) => void) | null,
+  mediaSize: MediaSize,
   background: BackgroundConfig,
   formatId: ProjectFormatId,
+  backdropCanvas: HTMLCanvasElement | OffscreenCanvas | null,
+  backdropCtx: Canvas2DContext | null,
+  frostedRegions: readonly FrostedRegion[],
+  overlaySource: CanvasImageSource | null,
+  cachedRect?: ReturnType<typeof getBackgroundGeometry>['rect'],
 ) {
   const { width, height } = getExportSize(formatId);
   ctx.fillStyle = background.color;
   ctx.fillRect(0, 0, width, height);
 
-  const { rect } = getBackgroundGeometry(background, {
-    width: video.videoWidth || width,
-    height: video.videoHeight || height,
-  }, formatId);
-  ctx.drawImage(video, rect.left, rect.top, rect.width, rect.height);
+  if (drawMedia) {
+    const rect = cachedRect ?? getBackgroundGeometry(background, mediaSize, formatId).rect;
+    drawMedia(rect.left, rect.top, rect.width, rect.height);
+  }
 
   if (background.overlayOpacity > 0) {
     ctx.save();
@@ -58,24 +128,176 @@ function drawVideoFrame(
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
   }
+
+  if (backdropCanvas && backdropCtx && frostedRegions.length > 0) {
+    backdropCtx.globalCompositeOperation = 'copy';
+    backdropCtx.drawImage(ctx.canvas, 0, 0);
+    backdropCtx.globalCompositeOperation = 'source-over';
+    compositeFrostedBackdrops(ctx, backdropCanvas, frostedRegions, width, height);
+  }
+
+  if (overlaySource) {
+    ctx.drawImage(overlaySource, 0, 0, width, height);
+  }
 }
 
-async function captureTransparentOverlayPng(
-  artboardEl: HTMLElement,
+const FONT_MIME_BY_EXT: Record<string, string> = {
+  woff2: 'font/woff2',
+  woff: 'font/woff',
+  ttf: 'font/ttf',
+  otf: 'font/otf',
+};
+
+const embeddedFontRuleCache = new Map<string, Promise<string>>();
+
+function normalizeFontName(name: string): string {
+  return name.trim().replace(/^["']|["']$/g, '');
+}
+
+function collectUsedFonts(root: HTMLElement): Set<string> {
+  const families = new Set<string>();
+  const addFrom = (el: Element) => {
+    const raw = getComputedStyle(el).fontFamily;
+    if (!raw) return;
+    for (const part of raw.split(',')) {
+      const normalized = normalizeFontName(part);
+      if (normalized) families.add(normalized);
+    }
+  };
+  addFrom(root);
+  for (const el of root.querySelectorAll('*')) addFrom(el);
+  return families;
+}
+
+function unwrapRules(list: CSSRuleList, out: CSSRule[] = []): CSSRule[] {
+  for (const rule of Array.from(list)) {
+    if ('cssRules' in rule && rule.type !== CSSRule.FONT_FACE_RULE) {
+      unwrapRules((rule as CSSGroupingRule).cssRules, out);
+    } else {
+      out.push(rule);
+    }
+  }
+  return out;
+}
+
+async function fetchFontAsDataUrl(url: string): Promise<string> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Falha ao carregar fonte (${res.status}): ${url}`);
+  const blob = await res.blob();
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error ?? new Error('Erro ao ler fonte.'));
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : '');
+    };
+    reader.readAsDataURL(blob);
+  });
+  const extMatch = /\.([a-z0-9]+)(?:\?|#|$)/i.exec(url);
+  const mime = (extMatch && FONT_MIME_BY_EXT[extMatch[1].toLowerCase()]) || blob.type || 'font/woff2';
+  return `data:${mime};base64,${base64}`;
+}
+
+async function embedFontFaceRule(cssText: string, baseHref: string): Promise<string> {
+  const formatEntryRe = /url\((['"]?)([^'")]+)\1\)\s*format\((['"]?)([^'")]+)\3\)/gi;
+  const entries = Array.from(cssText.matchAll(formatEntryRe));
+  const woff2Entries = entries.filter((m) => m[4].toLowerCase() === 'woff2');
+
+  if (woff2Entries.length > 0) {
+    const resolved = await Promise.all(
+      woff2Entries.map(async (m) => {
+        const rawUrl = m[2];
+        const dataUrl = rawUrl.startsWith('data:')
+          ? rawUrl
+          : await fetchFontAsDataUrl(new URL(rawUrl, baseHref).href);
+        return `url("${dataUrl}") format("woff2")`;
+      }),
+    );
+    return cssText.replace(/src:\s*[^;]+;/i, `src: ${resolved.join(', ')};`);
+  }
+
+  let output = cssText;
+  const urlRe = /url\((['"]?)([^'")]+)\1\)/gi;
+  const urls = Array.from(cssText.matchAll(urlRe))
+    .map((m) => m[2])
+    .filter((u) => !u.startsWith('data:'));
+
+  for (const rawUrl of new Set(urls)) {
+    const dataUrl = await fetchFontAsDataUrl(new URL(rawUrl, baseHref).href);
+    const escaped = rawUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    output = output.replace(new RegExp(`url\\((['"]?)${escaped}\\1\\)`, 'g'), `url("${dataUrl}")`);
+  }
+  return output;
+}
+
+async function getEmbeddedFontCss(artboardEl: HTMLElement): Promise<string> {
+  const usedFonts = collectUsedFonts(artboardEl);
+  if (!usedFonts.size) return '';
+
+  const rules: CSSFontFaceRule[] = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      for (const rule of unwrapRules(sheet.cssRules)) {
+        if (rule.type === CSSRule.FONT_FACE_RULE) {
+          const ff = rule as CSSFontFaceRule;
+          const family = normalizeFontName(ff.style.getPropertyValue('font-family'));
+          if (usedFonts.has(family) && /url\(/i.test(ff.style.getPropertyValue('src'))) {
+            rules.push(ff);
+          }
+        }
+      }
+    } catch {
+      // Ignore cross-origin stylesheets without readable cssRules
+    }
+  }
+
+  const embedded = await Promise.all(
+    rules.map((rule) => {
+      const key = rule.cssText;
+      let pending = embeddedFontRuleCache.get(key);
+      if (!pending) {
+        const baseHref = rule.parentStyleSheet?.href || window.location.href;
+        pending = embedFontFaceRule(key, baseHref).catch((err) => {
+          embeddedFontRuleCache.delete(key);
+          throw err;
+        });
+        embeddedFontRuleCache.set(key, pending);
+      }
+      return pending.catch(() => '');
+    }),
+  );
+
+  return embedded.filter(Boolean).join('\n');
+}
+
+function stripFrostedBackgroundsOnClone(cloned: Node) {
+  if (cloned instanceof HTMLElement && cloned.dataset.frostedSurface === 'true') {
+    cloned.style.background = 'none';
+    cloned.style.backgroundColor = 'transparent';
+    cloned.style.backdropFilter = 'none';
+    cloned.style.setProperty('-webkit-backdrop-filter', 'none');
+  }
+}
+
+async function captureOverlayAndBackdrops(
+  exportArtboardEl: HTMLElement,
   formatId: ProjectFormatId,
-): Promise<string> {
+): Promise<{ overlayCanvas: HTMLCanvasElement; frostedRegions: FrostedRegion[] }> {
   const { width, height } = getExportSize(formatId);
-  return toPng(artboardEl, {
+  const frostedRegions = extractFrostedRegions(exportArtboardEl);
+  const fontCss = await getEmbeddedFontCss(exportArtboardEl);
+
+  const overlayCanvas = await domToCanvas(exportArtboardEl, {
     width,
     height,
-    pixelRatio: 1,
-    backgroundColor: 'transparent',
+    scale: 1,
+    backgroundColor: null,
     style: {
-      transform: 'scale(1)',
-      transformOrigin: 'top left',
       background: 'transparent',
       backgroundColor: 'transparent',
     },
+    font: fontCss ? { cssText: fontCss } : undefined,
     filter: (node) => {
       if (node instanceof HTMLElement) {
         if (node.dataset.exportIgnore === 'true') return false;
@@ -83,7 +305,10 @@ async function captureTransparentOverlayPng(
       }
       return true;
     },
+    onCloneEachNode: frostedRegions.length ? stripFrostedBackgroundsOnClone : undefined,
   });
+
+  return { overlayCanvas, frostedRegions };
 }
 
 function waitForVideoFrame(video: HTMLVideoElement, signal?: AbortSignal) {
@@ -96,12 +321,17 @@ function waitForVideoFrame(video: HTMLVideoElement, signal?: AbortSignal) {
     function cleanup() {
       window.clearTimeout(timeout);
       video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('canplay', onReady);
+      video.removeEventListener('canplaythrough', onReady);
+      video.removeEventListener('seeked', onReady);
       video.removeEventListener('error', onError);
       signal?.removeEventListener('abort', onAbort);
     }
     function onReady() {
-      cleanup();
-      resolve();
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        cleanup();
+        resolve();
+      }
     }
     function onError() {
       cleanup();
@@ -111,32 +341,127 @@ function waitForVideoFrame(video: HTMLVideoElement, signal?: AbortSignal) {
       cleanup();
       reject(signal?.reason);
     }
-    video.addEventListener('loadeddata', onReady, { once: true });
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('canplay', onReady);
+    video.addEventListener('canplaythrough', onReady);
+    video.addEventListener('seeked', onReady);
     video.addEventListener('error', onError, { once: true });
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
 
-export async function exportStageAsPng(
-  artboardEl: HTMLElement,
-  background: BackgroundConfig,
-  filename: string,
-  formatId: ProjectFormatId,
-  videoEl?: HTMLVideoElement | null,
-  signal?: AbortSignal
-): Promise<void> {
-  const { width, height } = getExportSize(formatId);
+async function waitForStagePaint(signal?: AbortSignal): Promise<void> {
   await document.fonts.ready;
-  if (background.type === 'image') {
-    await artboardEl.querySelector<HTMLImageElement>('[data-export-background="true"] img')?.decode();
-  }
-  // Wait a frame so UI cleanly hides selection handles & safe area
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  signal?.throwIfAborted();
 
-  if (background.type === 'video' && videoEl) {
-    await waitForVideoFrame(videoEl, signal);
-    const overlayDataUrl = await captureTransparentOverlayPng(artboardEl, formatId);
-    const overlayImg = await loadImage(overlayDataUrl);
+  if (document.visibilityState !== 'visible') {
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 32));
+    signal?.throwIfAborted();
+    return;
+  }
+
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    let raf1 = 0;
+    let raf2 = 0;
+    let fallbackTimer = 0;
+
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      window.clearTimeout(fallbackTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') {
+        fallbackTimer = window.setTimeout(done, 32);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    signal?.addEventListener('abort', done, { once: true });
+    fallbackTimer = window.setTimeout(done, 120);
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(done);
+    });
+  });
+
+  signal?.throwIfAborted();
+}
+
+async function resolveReadyImage(
+  background: BackgroundConfig,
+  imageEl?: HTMLImageElement | null,
+  signal?: AbortSignal,
+): Promise<HTMLImageElement | null> {
+  if (!background.mediaUrl) return null;
+  if (
+    imageEl
+    && imageEl.complete
+    && imageEl.naturalWidth > 0
+    && imageEl.getAttribute('src') === background.mediaUrl
+  ) {
+    await imageEl.decode().catch(() => {});
+    signal?.throwIfAborted();
+    return imageEl;
+  }
+  const img = await loadImage(background.mediaUrl, signal);
+  await img.decode().catch(() => {});
+  signal?.throwIfAborted();
+  return img;
+}
+
+export interface PngExportOptions {
+  artboardEl: HTMLElement;
+  background: BackgroundConfig;
+  filename: string;
+  formatId: ProjectFormatId;
+  videoEl?: HTMLVideoElement | null;
+  imageEl?: HTMLImageElement | null;
+  signal?: AbortSignal;
+}
+
+export async function exportStageAsPng({
+  artboardEl,
+  background,
+  filename,
+  formatId,
+  videoEl,
+  imageEl,
+  signal,
+}: PngExportOptions): Promise<void> {
+  const { width, height } = getExportSize(formatId);
+  await waitForStagePaint(signal);
+
+  if (background.type === 'image' || (background.type === 'video' && videoEl)) {
+    let media: CanvasImageSource | null = null;
+    let mediaSize: MediaSize = { width, height };
+
+    if (background.type === 'video' && videoEl) {
+      await waitForVideoFrame(videoEl, signal);
+      media = videoEl;
+      mediaSize = {
+        width: videoEl.videoWidth || width,
+        height: videoEl.videoHeight || height,
+      };
+    } else if (background.type === 'image') {
+      const img = await resolveReadyImage(background, imageEl, signal);
+      if (img) {
+        media = img;
+        mediaSize = {
+          width: img.naturalWidth || width,
+          height: img.naturalHeight || height,
+        };
+      }
+    }
+
+    const { overlayCanvas, frostedRegions } = await captureOverlayAndBackdrops(artboardEl, formatId);
+    signal?.throwIfAborted();
 
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -144,23 +469,37 @@ export async function exportStageAsPng(
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Falha ao inicializar contexto 2D do canvas.');
 
-    drawVideoFrame(ctx, videoEl, background, formatId);
-    ctx.drawImage(overlayImg, 0, 0, width, height);
+    const backdropCanvas = frostedRegions.length > 0 ? document.createElement('canvas') : null;
+    if (backdropCanvas) {
+      backdropCanvas.width = width;
+      backdropCanvas.height = height;
+    }
+    const backdropCtx = backdropCanvas?.getContext('2d') ?? null;
 
-    const finalDataUrl = canvas.toDataURL('image/png');
+    renderCompositedFrame(
+      ctx,
+      media ? (left, top, drawW, drawH) => ctx.drawImage(media, left, top, drawW, drawH) : null,
+      mediaSize,
+      background,
+      formatId,
+      backdropCanvas,
+      backdropCtx,
+      frostedRegions,
+      overlayCanvas,
+    );
+
     signal?.throwIfAborted();
-    triggerDownload(finalDataUrl, filename + '.png');
+    await downloadCanvasAsPng(canvas, filename);
     return;
   }
 
-  const dataUrl = await toPng(artboardEl, {
+  const fontCss = await getEmbeddedFontCss(artboardEl);
+  signal?.throwIfAborted();
+  const canvas = await domToCanvas(artboardEl, {
     width,
     height,
-    pixelRatio: 1,
-    style: {
-      transform: 'scale(1)',
-      transformOrigin: 'top left',
-    },
+    scale: 1,
+    font: fontCss ? { cssText: fontCss } : undefined,
     filter: (node) => {
       if (node instanceof HTMLElement && node.dataset.exportIgnore === 'true') {
         return false;
@@ -170,39 +509,14 @@ export async function exportStageAsPng(
   });
 
   signal?.throwIfAborted();
-  triggerDownload(dataUrl, filename + '.png');
-}
-
-type VideoFormat = { mimeType: string; extension: 'mp4' | 'webm'; label: string };
-
-const webmFallback: VideoFormat = {
-  mimeType: 'video/webm;codecs=vp8,opus', extension: 'webm', label: 'WebM (VP8)',
-};
-
-export function getPreferredVideoMime(): VideoFormat {
-  if (typeof MediaRecorder === 'undefined') {
-    return { mimeType: 'video/webm', extension: 'webm', label: 'WebM' };
-  }
-
-  const candidates: { mime: string; ext: 'mp4' | 'webm'; label: string }[] = [
-    { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', label: 'MP4' },
-    { mime: 'video/mp4', ext: 'mp4', label: 'MP4' },
-    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', label: 'WebM (VP9)' },
-    { mime: 'video/webm;codecs=vp8,opus', ext: 'webm', label: 'WebM (VP8)' },
-    { mime: 'video/webm', ext: 'webm', label: 'WebM' },
-  ];
-
-  for (const c of candidates) {
-    if (MediaRecorder.isTypeSupported(c.mime)) {
-      return { mimeType: c.mime, extension: c.ext, label: c.label };
-    }
-  }
-  return { mimeType: '', extension: 'webm', label: 'WebM' };
+  await downloadCanvasAsPng(canvas, filename);
 }
 
 export interface VideoExportOptions {
   artboardEl: HTMLElement;
-  videoEl: HTMLVideoElement;
+  videoEl?: HTMLVideoElement | null;
+  videoBlob?: Blob | null;
+  loadVideoBlob?: () => Promise<Blob | null>;
   background: BackgroundConfig;
   filename: string;
   formatId: ProjectFormatId;
@@ -210,33 +524,418 @@ export interface VideoExportOptions {
   onProgress: (percent: number, statusText: string, format?: string) => void;
 }
 
-export async function exportStageAsVideo({
-  artboardEl,
-  videoEl,
-  background,
-  filename,
-  formatId,
-  signal,
-  onProgress,
-}: VideoExportOptions): Promise<void> {
+type ThrottledProgress = ReturnType<typeof createThrottledProgress>;
+
+interface VideoProbeMeta {
+  checked: boolean;
+  hasAudio: boolean;
+  duration: number | null;
+}
+
+class MediabunnyFallbackError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MediabunnyFallbackError';
+  }
+}
+
+async function resolveVideoBlobSource(
+  options: Pick<VideoExportOptions, 'videoBlob' | 'loadVideoBlob' | 'background' | 'signal'>,
+): Promise<Blob | null> {
+  if (options.videoBlob && options.videoBlob.size > 0) {
+    return options.videoBlob;
+  }
+  if (options.loadVideoBlob) {
+    try {
+      const loaded = await options.loadVideoBlob();
+      options.signal.throwIfAborted();
+      if (loaded && loaded.size > 0) return loaded;
+    } catch (error) {
+      if (options.signal.aborted) throw error;
+    }
+  }
+  if (options.background.mediaUrl) {
+    try {
+      const response = await fetch(options.background.mediaUrl, { signal: options.signal });
+      if (response.ok) {
+        const fetched = await response.blob();
+        options.signal.throwIfAborted();
+        if (fetched.size > 0) return fetched;
+      }
+    } catch (error) {
+      if (options.signal.aborted) throw error;
+    }
+  }
+  return null;
+}
+
+async function probeVideoBlobMeta(
+  videoBlob: Blob,
+  probeMeta: VideoProbeMeta,
+): Promise<void> {
+  if (probeMeta.checked) return;
+  let input: import('mediabunny').Input | null = null;
+  try {
+    const mediabunny = await import('mediabunny');
+    input = new mediabunny.Input({
+      formats: mediabunny.ALL_FORMATS,
+      source: new mediabunny.BlobSource(videoBlob),
+    });
+    const audioTracks = await input.getAudioTracks();
+    const rawDuration = await input.computeDuration().catch(() => null);
+    probeMeta.checked = true;
+    probeMeta.hasAudio = audioTracks.length > 0;
+    probeMeta.duration = rawDuration !== null && Number.isFinite(rawDuration) && rawDuration > 0
+      ? rawDuration
+      : null;
+  } catch {
+    // Container is unreadable by Mediabunny demuxer; leave probeMeta unchecked.
+  } finally {
+    input?.dispose();
+  }
+}
+
+async function exportVideoWithMediabunny(
+  videoBlob: Blob,
+  overlayCanvas: HTMLCanvasElement,
+  frostedRegions: readonly FrostedRegion[],
+  background: BackgroundConfig,
+  formatId: ProjectFormatId,
+  signal: AbortSignal,
+  reportProgress: ThrottledProgress,
+  probeMeta: VideoProbeMeta,
+): Promise<Blob | null> {
+  const mediabunny = await import('mediabunny');
+  if (signal.aborted) return null;
+
+  const { width, height } = getExportSize(formatId);
+  const dimensionsLabel = getFormatDimensionsLabel(formatId);
+  reportProgress(9, 'Decodificando metadados do vídeo…', 'MP4', true);
+
+  let input: import('mediabunny').Input | null = null;
+  let conversion: import('mediabunny').Conversion | null = null;
+  let overlayBitmap: ImageBitmap | null = null;
+  let frameCanvas: OffscreenCanvas | null = null;
+  let backdropCanvas: OffscreenCanvas | null = null;
+
+  const onAbort = () => {
+    void conversion?.cancel().catch(() => {});
+  };
+  signal.addEventListener('abort', onAbort, { once: true });
+
+  try {
+    input = new mediabunny.Input({
+      formats: mediabunny.ALL_FORMATS,
+      source: new mediabunny.BlobSource(videoBlob),
+    });
+
+    const primaryVideo = await input.getPrimaryVideoTrack();
+    if (!primaryVideo) {
+      throw new MediabunnyFallbackError('Faixa de vídeo não encontrada pelo demuxer WebCodecs.');
+    }
+
+    const audioTracks = await input.getAudioTracks();
+    const primaryAudio = await input.getPrimaryAudioTrack();
+    const rawDuration = await input.computeDuration().catch(() => null);
+    probeMeta.checked = true;
+    probeMeta.hasAudio = audioTracks.length > 0;
+    probeMeta.duration = rawDuration !== null && Number.isFinite(rawDuration) && rawDuration > 0
+      ? rawDuration
+      : null;
+
+    if (signal.aborted) return null;
+
+    if (!(await primaryVideo.canDecode())) {
+      throw new MediabunnyFallbackError('Codec de entrada não decodificável pelo VideoDecoder.');
+    }
+
+    const targetBitrate = getVideoTargetBitrate(formatId);
+    let videoQuality = new mediabunny.Quality({ bitrate: targetBitrate });
+    if (!(await mediabunny.canEncodeVideo('avc', { width, height, quality: videoQuality }))) {
+      const highQuality = new mediabunny.Quality('high');
+      if (await mediabunny.canEncodeVideo('avc', { width, height, quality: highQuality })) {
+        videoQuality = highQuality;
+      } else {
+        throw new MediabunnyFallbackError('Encoder H.264 indisponível para esta resolução.');
+      }
+    }
+
+    const frameRateMetrics = await primaryVideo
+      .computeFrameRateMetrics({ targetPacketCount: 120 })
+      .catch(() => null);
+    const targetFrameRate = resolveTargetVideoFrameRate(frameRateMetrics);
+
+    let audioOptions: import('mediabunny').ConversionAudioOptions | undefined;
+    if (primaryAudio) {
+      const audioCodec = await primaryAudio.getCodec();
+      if (audioCodec === 'aac') {
+        audioOptions = { codec: 'aac' };
+      } else if (await mediabunny.canEncodeAudio('aac')) {
+        audioOptions = { codec: 'aac' };
+      } else if (await mediabunny.canEncodeAudio('opus')) {
+        audioOptions = { codec: 'opus' };
+      } else {
+        throw new MediabunnyFallbackError('Encoder de áudio indisponível no WebCodecs.');
+      }
+    }
+
+    if (signal.aborted) return null;
+
+    frameCanvas = new OffscreenCanvas(width, height);
+    const ctx = frameCanvas.getContext('2d');
+    if (!ctx) {
+      throw new MediabunnyFallbackError('Contexto 2D de OffscreenCanvas indisponível.');
+    }
+
+    if (frostedRegions.length > 0) {
+      backdropCanvas = new OffscreenCanvas(width, height);
+    }
+    const backdropCtx = backdropCanvas?.getContext('2d') ?? null;
+
+    const overlaySource: CanvasImageSource = typeof createImageBitmap === 'function'
+      ? (overlayBitmap = await createImageBitmap(overlayCanvas))
+      : overlayCanvas;
+
+    const geometryCache = new Map<string, ReturnType<typeof getBackgroundGeometry>['rect']>();
+
+    const output = new mediabunny.Output({
+      format: new mediabunny.Mp4OutputFormat({ fastStart: 'in-memory' }),
+      target: new mediabunny.BufferTarget(),
+    });
+
+    conversion = await mediabunny.Conversion.init({
+      input,
+      output,
+      tracks: 'primary',
+      showWarnings: false,
+      video: {
+        codec: 'avc',
+        quality: videoQuality,
+        ...(targetFrameRate !== undefined ? { frameRate: targetFrameRate } : {}),
+        processedWidth: width,
+        processedHeight: height,
+        process: (sample) => {
+          if (signal.aborted) return null;
+          const displaySize: MediaSize = {
+            width: sample.displayWidth || width,
+            height: sample.displayHeight || height,
+          };
+          const sizeKey = `${displaySize.width}x${displaySize.height}`;
+          let rect = geometryCache.get(sizeKey);
+          if (!rect) {
+            rect = getBackgroundGeometry(background, displaySize, formatId).rect;
+            geometryCache.set(sizeKey, rect);
+          }
+
+          renderCompositedFrame(
+            ctx,
+            (left, top, drawW, drawH) => sample.draw(ctx, left, top, drawW, drawH),
+            displaySize,
+            background,
+            formatId,
+            backdropCanvas,
+            backdropCtx,
+            frostedRegions,
+            overlaySource,
+            rect,
+          );
+          return frameCanvas!;
+        },
+      },
+      ...(audioOptions ? { audio: audioOptions } : {}),
+    });
+
+    if (signal.aborted) return null;
+
+    const videoDiscarded = conversion.discardedTracks.some(
+      (entry) => entry.track.isVideoTrack() && entry.reason !== 'discarded_by_user',
+    );
+    const audioUnencodable = conversion.discardedTracks.some(
+      (entry) => entry.track.isAudioTrack() && entry.reason === 'no_encodable_target_codec',
+    );
+    if (!conversion.isValid || videoDiscarded || audioUnencodable) {
+      await conversion.cancel().catch(() => {});
+      throw new MediabunnyFallbackError('A conversão WebCodecs descartou uma faixa essencial.');
+    }
+
+    const totalDuration = probeMeta.duration;
+    const durationLabel = totalDuration !== null ? totalDuration.toFixed(1) : null;
+    conversion.onProgress = (ratio, processedTime) => {
+      if (signal.aborted) return;
+      const clamped = Math.min(1, Math.max(0, ratio));
+      if (clamped >= 0.999) {
+        reportProgress(96, 'Finalizando arquivo MP4…', 'MP4', true);
+        return;
+      }
+      const percent = Math.min(95, Math.max(12, Math.round(12 + clamped * 83)));
+      const timeLabel = durationLabel
+        ? `${Math.min(processedTime, totalDuration!).toFixed(1)}s / ${durationLabel}s`
+        : `${Math.round(clamped * 100)}%`;
+      reportProgress(percent, `Compondo quadros (${timeLabel})…`, 'MP4');
+    };
+
+    reportProgress(12, `Compondo quadros em ${dimensionsLabel}…`, 'MP4', true);
+    await conversion.execute();
+    if (signal.aborted) return null;
+
+    reportProgress(97, 'Empacotando arquivo MP4…', 'MP4', true);
+    const buffer = output.target.buffer;
+    if (!buffer || buffer.byteLength <= 128) {
+      throw new Error('A exportação MP4 não gerou um arquivo válido.');
+    }
+    return new Blob([buffer], { type: 'video/mp4' });
+  } catch (error) {
+    if (signal.aborted || error instanceof mediabunny.ConversionCanceledError) {
+      return null;
+    }
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+    overlayBitmap?.close();
+    input?.dispose();
+    if (frameCanvas) {
+      frameCanvas.width = 0;
+      frameCanvas.height = 0;
+    }
+    if (backdropCanvas) {
+      backdropCanvas.width = 0;
+      backdropCanvas.height = 0;
+    }
+  }
+}
+
+type VendorVideoElement = HTMLVideoElement & {
+  mozHasAudio?: boolean;
+  audioTracks?: { length: number };
+  captureStream?: () => MediaStream;
+  mozCaptureStream?: () => MediaStream;
+};
+
+async function seekVideoToTime(
+  video: HTMLVideoElement,
+  targetTime: number,
+  signal: AbortSignal,
+): Promise<void> {
+  signal.throwIfAborted();
+  if (Math.abs(video.currentTime - targetTime) <= 0.02 && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    let done = false;
+    const timeout = window.setTimeout(finish, 2000);
+    function finish() {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timeout);
+      video.removeEventListener('seeked', onReady);
+      video.removeEventListener('canplay', onReady);
+      video.removeEventListener('loadeddata', onReady);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    }
+    function onReady() {
+      if (!video.seeking && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        finish();
+      }
+    }
+    video.addEventListener('seeked', onReady);
+    video.addEventListener('canplay', onReady);
+    video.addEventListener('loadeddata', onReady);
+    signal.addEventListener('abort', finish, { once: true });
+    try {
+      video.currentTime = targetTime;
+    } catch {
+      finish();
+    }
+  });
+  signal.throwIfAborted();
+}
+
+async function resolveVideoDurationForFallback(
+  video: HTMLVideoElement,
+  knownDuration: number | null,
+  signal: AbortSignal,
+): Promise<number | null> {
+  if (knownDuration !== null && Number.isFinite(knownDuration) && knownDuration > 0) {
+    return knownDuration;
+  }
+  if (Number.isFinite(video.duration) && video.duration > 0) {
+    return video.duration;
+  }
+
+  // Some WebM recordings report duration === Infinity until seeking near the end.
+  await new Promise<void>((resolve) => {
+    let done = false;
+    let seekGraceTimer = 0;
+    const timeout = window.setTimeout(finish, 1500);
+    function finish() {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timeout);
+      window.clearTimeout(seekGraceTimer);
+      video.removeEventListener('durationchange', check);
+      video.removeEventListener('seeked', onSeeked);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    }
+    function check() {
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        finish();
+      }
+    }
+    function onSeeked() {
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        finish();
+        return;
+      }
+      seekGraceTimer = window.setTimeout(finish, 60);
+    }
+    video.addEventListener('durationchange', check);
+    video.addEventListener('seeked', onSeeked);
+    signal.addEventListener('abort', finish, { once: true });
+    try {
+      video.currentTime = 1e7;
+    } catch {
+      finish();
+    }
+  });
+
+  signal.throwIfAborted();
+  const resolved = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
+  await seekVideoToTime(video, 0, signal);
+  await waitForVideoFrame(video, signal);
+  return resolved;
+}
+
+function detectFallbackAudioPresence(video: VendorVideoElement, probeMeta: VideoProbeMeta): boolean {
+  if (probeMeta.checked) return probeMeta.hasAudio;
+  if (video.mozHasAudio === false) return false;
+  if (video.audioTracks && video.audioTracks.length === 0) return false;
+  return true;
+}
+
+async function exportVideoWithMediaRecorder(
+  videoBlob: Blob | null,
+  videoEl: HTMLVideoElement | null | undefined,
+  overlayCanvas: HTMLCanvasElement,
+  frostedRegions: readonly FrostedRegion[],
+  background: BackgroundConfig,
+  formatId: ProjectFormatId,
+  signal: AbortSignal,
+  reportProgress: ThrottledProgress,
+  probeMeta: VideoProbeMeta,
+): Promise<{ blob: Blob; format: VideoMimeCandidate } | null> {
   if (typeof MediaRecorder === 'undefined') {
-    throw new Error('Seu navegador não suporta MediaRecorder para exportação de vídeo.');
+    throw new Error('Seu navegador não suporta exportação de vídeo para este arquivo.');
+  }
+
+  const sourceUrl = background.mediaUrl || videoEl?.currentSrc || videoEl?.src || '';
+  if (!videoBlob && !sourceUrl) {
+    throw new Error('Não foi possível acessar o arquivo de vídeo para exportação.');
   }
 
   const { width, height } = getExportSize(formatId);
   const dimensionsLabel = getFormatDimensionsLabel(formatId);
-  await document.fonts.ready;
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-
-  if (signal.aborted) return;
-  await waitForVideoFrame(videoEl, signal);
-
-  onProgress(5, `Capturando textos e widgets em ${dimensionsLabel}...`);
-  const overlayDataUrl = await captureTransparentOverlayPng(artboardEl, formatId);
-  if (signal.aborted) return;
-
-  const overlayImg = await loadImage(overlayDataUrl);
-  if (signal.aborted) return;
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -244,103 +943,176 @@ export async function exportStageAsVideo({
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Não foi possível criar o canvas offscreen.');
 
-  // Save current video state so we can restore after export
-  const prevLoop = videoEl.loop;
-  const prevMuted = videoEl.muted;
-  const prevTime = videoEl.currentTime;
-  const wasPlaying = !videoEl.paused;
-
-  const restoreVideo = () => {
-    videoEl.pause();
-    videoEl.loop = prevLoop;
-    videoEl.muted = prevMuted;
-    try {
-      videoEl.currentTime = prevTime;
-    } catch {
-      // Ignore seek error
-    }
-    if (wasPlaying) {
-      videoEl.play().catch(() => {});
-    }
-  };
-
-  const drawFrame = () => {
-    drawVideoFrame(ctx, videoEl, background, formatId);
-    ctx.drawImage(overlayImg, 0, 0, width, height);
-  };
-  const preferred = getPreferredVideoMime();
-  const formats = [preferred];
-  if (preferred.mimeType !== webmFallback.mimeType && MediaRecorder.isTypeSupported(webmFallback.mimeType)) {
-    formats.push(webmFallback);
+  const backdropCanvas = frostedRegions.length > 0 ? document.createElement('canvas') : null;
+  if (backdropCanvas) {
+    backdropCanvas.width = width;
+    backdropCanvas.height = height;
   }
+  const backdropCtx = backdropCanvas?.getContext('2d') ?? null;
 
-  videoEl.pause();
-  videoEl.loop = false;
+  const offscreenVideo = document.createElement('video') as VendorVideoElement;
+  offscreenVideo.playsInline = true;
+  offscreenVideo.preload = 'auto';
+  offscreenVideo.crossOrigin = 'anonymous';
+  offscreenVideo.loop = false;
+  offscreenVideo.muted = false;
+  offscreenVideo.setAttribute('aria-hidden', 'true');
+  Object.assign(offscreenVideo.style, {
+    position: 'fixed',
+    left: '0',
+    top: '0',
+    width: '2px',
+    height: '2px',
+    opacity: '0.001',
+    pointerEvents: 'none',
+    zIndex: '-1',
+  });
+  document.body.appendChild(offscreenVideo);
+
+  const tempObjectUrl = videoBlob ? URL.createObjectURL(videoBlob) : null;
+  let audioCtx: AudioContext | null = null;
+  let mediaSource: MediaElementAudioSourceNode | null = null;
+  let audioDest: MediaStreamAudioDestinationNode | null = null;
+  let audioTracks: MediaStreamTrack[] = [];
+
   try {
+    offscreenVideo.src = tempObjectUrl ?? sourceUrl;
+    offscreenVideo.load();
+    await waitForVideoFrame(offscreenVideo, signal);
+
+    const resolvedDuration = await resolveVideoDurationForFallback(
+      offscreenVideo,
+      probeMeta.duration,
+      signal,
+    );
+
+    const shouldCaptureAudio = detectFallbackAudioPresence(offscreenVideo, probeMeta);
+    if (shouldCaptureAudio) {
+      offscreenVideo.muted = false;
+      try {
+        const AudioCtx = window.AudioContext
+          ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume().catch(() => {});
+          }
+          mediaSource = audioCtx.createMediaElementSource(offscreenVideo);
+          audioDest = audioCtx.createMediaStreamDestination();
+          mediaSource.connect(audioDest);
+          // Keep audio disconnected from audioCtx.destination so speakers stay silent.
+          audioTracks = audioDest.stream.getAudioTracks();
+        }
+      } catch {
+        audioTracks = [];
+      }
+      if (audioTracks.length === 0) {
+        try {
+          const capture = offscreenVideo.captureStream ?? offscreenVideo.mozCaptureStream;
+          if (capture) {
+            audioTracks = capture.call(offscreenVideo).getAudioTracks();
+          }
+        } catch {
+          audioTracks = [];
+        }
+      }
+    } else {
+      offscreenVideo.muted = true;
+    }
+
+    const drawFrame = () => {
+      renderCompositedFrame(
+        ctx,
+        (left, top, drawW, drawH) => ctx.drawImage(offscreenVideo, left, top, drawW, drawH),
+        {
+          width: offscreenVideo.videoWidth || width,
+          height: offscreenVideo.videoHeight || height,
+        },
+        background,
+        formatId,
+        backdropCanvas,
+        backdropCtx,
+        frostedRegions,
+        overlayCanvas,
+      );
+    };
+
+    const formats = selectSupportedVideoFormats(audioTracks.length > 0);
     for (const format of formats) {
       try {
-        const blob = await recordVideo(canvas, videoEl, drawFrame, signal, onProgress, format, dimensionsLabel);
-        if (signal.aborted) return;
-        // An encoder can report success and emit only the container header.
-        if (!blob || blob.size <= 128) throw new Error('A gravação não produziu um vídeo válido.');
-        const url = URL.createObjectURL(blob);
-        onProgress(100, 'Download concluído!', format.label);
-        const extension = blob.type.startsWith('video/mp4') ? 'mp4' : format.extension;
-        triggerDownload(url, filename + '.' + extension);
-        window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-        return;
+        const blob = await recordVideoAttempt(
+          canvas,
+          offscreenVideo,
+          audioTracks,
+          drawFrame,
+          resolvedDuration,
+          signal,
+          reportProgress,
+          format,
+          dimensionsLabel,
+        );
+        if (signal.aborted) return null;
+        if (!blob || blob.size <= 128) {
+          throw new Error('A gravação não produziu um vídeo válido.');
+        }
+        return { blob, format };
       } catch (error) {
-        if (signal.aborted) return;
+        if (signal.aborted) return null;
         if (format === formats.at(-1)) throw error;
       }
     }
+    return null;
   } finally {
-    restoreVideo();
+    offscreenVideo.pause();
+    offscreenVideo.removeAttribute('src');
+    offscreenVideo.load();
+    offscreenVideo.remove();
+    if (tempObjectUrl) URL.revokeObjectURL(tempObjectUrl);
+    for (const track of audioTracks) track.stop();
+    try {
+      mediaSource?.disconnect();
+    } catch {
+      // Ignore disconnect error
+    }
+    try {
+      audioDest?.disconnect();
+    } catch {
+      // Ignore disconnect error
+    }
+    if (audioCtx && audioCtx.state !== 'closed') {
+      void audioCtx.close().catch(() => {});
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+    if (backdropCanvas) {
+      backdropCanvas.width = 0;
+      backdropCanvas.height = 0;
+    }
   }
 }
 
-async function recordVideo(
+async function recordVideoAttempt(
   canvas: HTMLCanvasElement,
-  video: HTMLVideoElement,
+  video: VendorVideoElement,
+  audioTracks: readonly MediaStreamTrack[],
   drawFrame: () => void,
+  resolvedDuration: number | null,
   signal: AbortSignal,
-  onProgress: VideoExportOptions['onProgress'],
-  format: VideoFormat,
+  reportProgress: ThrottledProgress,
+  format: VideoMimeCandidate,
   dimensionsLabel: string,
 ): Promise<Blob | null> {
   video.pause();
-  if (video.currentTime > 0.02) {
-    await new Promise<void>((resolve) => {
-      const finishSeek = () => {
-        video.removeEventListener('seeked', finishSeek);
-        signal.removeEventListener('abort', finishSeek);
-        resolve();
-      };
-      video.addEventListener('seeked', finishSeek);
-      signal.addEventListener('abort', finishSeek);
-      video.currentTime = 0;
-      if (signal.aborted) finishSeek();
-    });
-  }
+  await seekVideoToTime(video, 0, signal);
+  await waitForVideoFrame(video, signal);
   if (signal.aborted) return null;
 
   drawFrame();
   const canvasStream = canvas.captureStream(30);
   const canvasTrack = canvasStream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
-  const tracks: MediaStreamTrack[] = [canvasTrack];
-  try {
-    const source = video as HTMLVideoElement & {
-      captureStream?: () => MediaStream;
-      mozCaptureStream?: () => MediaStream;
-    };
-    const capture = source.captureStream ?? source.mozCaptureStream;
-    if (capture && !video.muted) {
-      tracks.push(...capture.call(video).getAudioTracks());
-    }
-  } catch {
-    // Audio capture is optional. Keep recording the canvas if it is unavailable.
-  }
-  const combinedStream = new MediaStream(tracks);
+  const videoStreamTracks = canvasStream.getTracks();
+  const combinedStream = new MediaStream([...videoStreamTracks, ...audioTracks]);
+
   let recorder: MediaRecorder;
   try {
     recorder = new MediaRecorder(combinedStream, {
@@ -348,22 +1120,24 @@ async function recordVideo(
       ...(format.mimeType ? { mimeType: format.mimeType } : {}),
     });
   } catch (error) {
-    for (const track of tracks) track.stop();
+    for (const track of videoStreamTracks) track.stop();
     throw error;
   }
 
   const chunks: Blob[] = [];
-  const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 10;
-  onProgress(10, `Gravando vídeo em ${dimensionsLabel}...`, format.label);
+  reportProgress(10, `Gravando vídeo em ${dimensionsLabel}…`, format.label, true);
 
   return new Promise<Blob | null>((resolve, reject) => {
     let finished = false;
     let frame = 0;
+    let endFlushTimer = 0;
+
     const cleanup = () => {
       cancelAnimationFrame(frame);
+      window.clearTimeout(endFlushTimer);
       video.removeEventListener('ended', handleEnded);
       signal.removeEventListener('abort', handleAbort);
-      for (const track of tracks) track.stop();
+      for (const track of videoStreamTracks) track.stop();
     };
     const finish = () => {
       if (finished) return;
@@ -371,10 +1145,11 @@ async function recordVideo(
       if (recorder.state !== 'inactive') recorder.stop();
     };
     const handleEnded = () => {
+      if (finished || endFlushTimer) return;
       drawFrame();
       canvasTrack.requestFrame?.();
-      onProgress(98, 'Finalizando arquivo...');
-      finish();
+      reportProgress(98, 'Finalizando arquivo…', format.label, true);
+      endFlushTimer = window.setTimeout(finish, 60);
     };
     const handleAbort = () => {
       finish();
@@ -382,11 +1157,14 @@ async function recordVideo(
       resolve(null);
     };
     const render = () => {
-      if (finished) return;
+      if (finished || signal.aborted) return;
       drawFrame();
-      const percent = Math.min(96, Math.max(10, Math.round((video.currentTime / duration) * 86) + 10));
-      onProgress(percent, 'Renderizando ' + video.currentTime.toFixed(1) + 's / ' + duration.toFixed(1) + 's');
-      if (video.ended || video.currentTime >= duration - 0.04) {
+      const percent = estimateFallbackProgress(video.currentTime, resolvedDuration);
+      const text = resolvedDuration !== null
+        ? `Renderizando ${video.currentTime.toFixed(1)}s / ${resolvedDuration.toFixed(1)}s`
+        : `Renderizando ${video.currentTime.toFixed(1)}s…`;
+      reportProgress(percent, text, format.label);
+      if (video.ended) {
         handleEnded();
       } else {
         frame = requestAnimationFrame(render);
@@ -407,23 +1185,131 @@ async function recordVideo(
       resolve(new Blob(chunks, { type: recorder.mimeType || format.mimeType || 'video/webm' }));
     };
 
-    try {
-      recorder.start(250);
-    } catch (error) {
-      cleanup();
-      reject(error);
-      return;
-    }
-
-    // Keep the canvas track alive until the recorder delivers its final chunk.
     video.addEventListener('ended', handleEnded);
     signal.addEventListener('abort', handleAbort);
-    drawFrame();
-    canvasTrack.requestFrame?.();
-    void video.play().then(render).catch((error: unknown) => {
-      finish();
+
+    void video.play().then(() => {
+      if (signal.aborted) {
+        handleAbort();
+        return;
+      }
+      try {
+        recorder.start(250);
+      } catch (error) {
+        cleanup();
+        reject(error);
+        return;
+      }
+      canvasTrack.requestFrame?.();
+      if (video.ended) {
+        handleEnded();
+      } else {
+        frame = requestAnimationFrame(render);
+      }
+    }).catch((error: unknown) => {
       cleanup();
-      reject(error);
+      if (signal.aborted) resolve(null);
+      else reject(error);
     });
   });
+}
+
+export async function exportStageAsVideo({
+  artboardEl,
+  videoEl,
+  videoBlob,
+  loadVideoBlob,
+  background,
+  filename,
+  formatId,
+  signal,
+  onProgress,
+}: VideoExportOptions): Promise<void> {
+  if (signal.aborted) return;
+
+  const dimensionsLabel = getFormatDimensionsLabel(formatId);
+  const reportProgress = createThrottledProgress(onProgress, 150);
+  reportProgress(
+    4,
+    `Preparando camada visual em ${dimensionsLabel}…`,
+    getDefaultVideoExportLabel(),
+    true,
+  );
+
+  await waitForStagePaint(signal);
+  const { overlayCanvas, frostedRegions } = await captureOverlayAndBackdrops(artboardEl, formatId);
+
+  try {
+    if (signal.aborted) return;
+
+    reportProgress(7, 'Carregando vídeo original…', undefined, true);
+    const resolvedBlob = await resolveVideoBlobSource({
+      videoBlob,
+      loadVideoBlob,
+      background,
+      signal,
+    });
+    if (signal.aborted) return;
+
+    const probeMeta: VideoProbeMeta = {
+      checked: false,
+      hasAudio: true,
+      duration: null,
+    };
+
+    if (resolvedBlob && hasWebCodecsSupport()) {
+      try {
+        const mp4Blob = await exportVideoWithMediabunny(
+          resolvedBlob,
+          overlayCanvas,
+          frostedRegions,
+          background,
+          formatId,
+          signal,
+          reportProgress,
+          probeMeta,
+        );
+        if (signal.aborted) return;
+        if (mp4Blob && mp4Blob.size > 128) {
+          const url = URL.createObjectURL(mp4Blob);
+          reportProgress(100, 'Download concluído!', 'MP4', true);
+          triggerDownload(url, `${filename}.mp4`);
+          window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+          return;
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        console.warn('WebCodecs/Mediabunny indisponível para este vídeo, acionando fallback:', error);
+      }
+    }
+
+    if (signal.aborted) return;
+    if (resolvedBlob && !probeMeta.checked) {
+      await probeVideoBlobMeta(resolvedBlob, probeMeta);
+      if (signal.aborted) return;
+    }
+    reportProgress(8, 'Alternando para modo de compatibilidade…', getPreferredVideoMime(probeMeta.hasAudio).label, true);
+
+    const fallback = await exportVideoWithMediaRecorder(
+      resolvedBlob,
+      videoEl,
+      overlayCanvas,
+      frostedRegions,
+      background,
+      formatId,
+      signal,
+      reportProgress,
+      probeMeta,
+    );
+    if (signal.aborted || !fallback) return;
+
+    const url = URL.createObjectURL(fallback.blob);
+    reportProgress(100, 'Download concluído!', fallback.format.label, true);
+    const extension = fallback.blob.type.startsWith('video/mp4') ? 'mp4' : fallback.format.extension;
+    triggerDownload(url, `${filename}.${extension}`);
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  } finally {
+    overlayCanvas.width = 0;
+    overlayCanvas.height = 0;
+  }
 }

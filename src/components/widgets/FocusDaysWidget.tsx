@@ -34,6 +34,11 @@ export const FocusDaysWidget: React.FC<FocusDaysWidgetProps> = ({
     return (
       <div
         className="flex select-none flex-col rounded-[32px] px-9 py-8"
+        data-frosted-surface={theme === 'frosted' ? 'true' : undefined}
+        data-frosted-kind={theme === 'frosted' ? 'rect' : undefined}
+        data-frosted-blur={theme === 'frosted' ? '26' : undefined}
+        data-frosted-radius={theme === 'frosted' ? '32' : undefined}
+        data-frosted-fill={theme === 'frosted' ? 'rgba(24,24,27,0.56)' : undefined}
         style={{
           ...s.card,
           minWidth: Math.max(360, gridWidth + 72),
@@ -122,6 +127,11 @@ export const FocusDaysWidget: React.FC<FocusDaysWidgetProps> = ({
   return (
     <div
       className="flex select-none flex-col rounded-[32px] px-10 py-8"
+      data-frosted-surface={theme === 'frosted' ? 'true' : undefined}
+      data-frosted-kind={theme === 'frosted' ? 'rect' : undefined}
+      data-frosted-blur={theme === 'frosted' ? '26' : undefined}
+      data-frosted-radius={theme === 'frosted' ? '32' : undefined}
+      data-frosted-fill={theme === 'frosted' ? 'rgba(24,24,27,0.56)' : undefined}
       style={{
         ...s.card,
         minWidth: 380,

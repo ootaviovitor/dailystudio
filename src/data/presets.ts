@@ -11,6 +11,8 @@ import type {
 
 const STORY_HEIGHT = getFormat('story').height;
 
+export type TextFontWeight = TextLayer['fontWeight'];
+
 export const FONT_FAMILIES: { name: FontFamilyName; label: string; category: string }[] = [
   { name: 'Inter', label: 'Inter', category: 'Moderna' },
   { name: 'Montserrat', label: 'Montserrat', category: 'Geométrica' },
@@ -19,6 +21,27 @@ export const FONT_FAMILIES: { name: FontFamilyName; label: string; category: str
   { name: 'Space Mono', label: 'Space Mono', category: 'Monoespaçada' },
   { name: 'Bebas Neue', label: 'Bebas Neue', category: 'Impacto' },
 ];
+
+export const FONT_SUPPORTED_WEIGHTS: Record<FontFamilyName, readonly TextFontWeight[]> = {
+  Inter: [400, 600, 700],
+  Montserrat: [400, 600, 700],
+  'Playfair Display': [400, 600, 700],
+  Caveat: [400, 600, 700],
+  'Space Mono': [400, 700],
+  'Bebas Neue': [400],
+};
+
+/** Returns `weight` if bundled for `fontFamily`, or the closest supported weight. */
+export function resolveSupportedFontWeight(
+  fontFamily: FontFamilyName,
+  weight: TextFontWeight,
+): TextFontWeight {
+  const supported = FONT_SUPPORTED_WEIGHTS[fontFamily];
+  if (supported.includes(weight)) return weight;
+  return supported.reduce((best, candidate) =>
+    Math.abs(candidate - weight) < Math.abs(best - weight) ? candidate : best,
+  );
+}
 
 export const SOLID_COLORS: { name: string; value: string }[] = [
   { name: 'Preto Puro', value: '#09090B' },

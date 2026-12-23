@@ -21,7 +21,15 @@ export const CheckWidget: React.FC<CheckWidgetProps> = ({
   const s = themes[theme];
 
   return (
-    <div className="flex select-none items-center gap-5 rounded-[28px] px-9 py-7" style={s.card}>
+    <div
+      className="flex select-none items-center gap-5 rounded-[28px] px-9 py-7"
+      data-frosted-surface={theme === 'frosted' ? 'true' : undefined}
+      data-frosted-kind={theme === 'frosted' ? 'rect' : undefined}
+      data-frosted-blur={theme === 'frosted' ? '26' : undefined}
+      data-frosted-radius={theme === 'frosted' ? '28' : undefined}
+      data-frosted-fill={theme === 'frosted' ? 'rgba(24,24,27,0.56)' : undefined}
+      style={s.card}
+    >
       <div className="shrink-0">{s.icon}</div>
       <InlineText
         text={data.text}
