@@ -59,7 +59,16 @@ const contentSchema = z.object({
     imageSizing: z.literal('fit').optional(),
     scale: z.number(), offsetX: z.number(), offsetY: z.number(),
     overlayOpacity: z.number(), overlayColor: z.string(),
-  }).refine((background) => !background.localMediaId || (background.mediaUrl === null && background.mediaName === null)),
+    videoMuted: z.boolean().optional(),
+    videoTrimStart: z.number().finite().min(0).optional(),
+    videoTrimEnd: z.number().finite().positive().optional(),
+  })
+    .refine((background) => !background.localMediaId || (background.mediaUrl === null && background.mediaName === null))
+    .refine(
+      (background) => background.videoTrimEnd === undefined
+        || background.videoTrimEnd > (background.videoTrimStart ?? 0),
+      { message: 'Invalid video trim bounds' },
+    ),
   layers: z.array(layer),
 });
 

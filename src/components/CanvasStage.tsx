@@ -23,6 +23,7 @@ import {
 } from '../utils/layerGeometry';
 import { getLayerBounds, measureLayerBounds, snapLayerPosition, snapResizeValue, type LayerBounds } from '../utils/layerAlignment';
 import type { BackgroundRect, FramingGesture, MediaSize } from '../utils/backgroundFraming';
+import { resolveVideoExportWindow } from '../utils/videoExportHelpers';
 import { TextLayerContent } from './TextLayerContent';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 import {
@@ -47,6 +48,7 @@ interface CanvasStageProps {
   backgroundRect?: BackgroundRect;
   onBeginBackgroundMove?: () => FramingGesture;
   onBackgroundMediaSize: (size: MediaSize) => void;
+  onBackgroundVideoDuration?: (duration: number) => void;
   onEffectiveScaleChange: (scale: number) => void;
   onSelectedWidthChange: (size: LayerWidth | null) => void;
   onSelectLayer: (id: string | null, extend?: boolean) => void;
@@ -262,6 +264,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   backgroundRect,
   onBeginBackgroundMove,
   onBackgroundMediaSize,
+  onBackgroundVideoDuration,
   onEffectiveScaleChange,
   onSelectedWidthChange,
   onSelectLayer,
@@ -292,6 +295,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const canvasHeight = format.height;
   const maxLayerWidth = getMaxLayerWidth(formatId);
   const hasVideo = doc.background.type === 'video' && Boolean(doc.background.mediaUrl);
+  const videoWindow = hasVideo
+    ? resolveVideoExportWindow(doc.background, duration > 0 ? duration : null)
+    : null;
+  const effectiveMuted = isMuted || Boolean(doc.background.videoMuted);
   const mediaStyle: React.CSSProperties = backgroundRect ?? { visibility: 'hidden' };
   const scale = zoomMode === 'fit' ? fitScale : zoomMode;
   const selectedLayer = doc.layers.find((layer) => layer.id === selectedLayerId);
@@ -349,12 +356,26 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   useEffect(() => {
     const v = videoRef.current;
     if (!hasVideo || !v) return;
-    setCurrentTime(0);
+    const startAt = doc.background.videoTrimStart ?? 0;
+    setCurrentTime(startAt);
     setDuration(0);
+    if (startAt > 0) v.currentTime = startAt;
     v.play()
       .then(() => setIsPlaying(true))
       .catch(() => setIsPlaying(false));
   }, [hasVideo, doc.background.mediaUrl, videoRef]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!hasVideo || !v || !videoWindow) return;
+    if (
+      v.currentTime < videoWindow.trimStart - 0.05
+      || (videoWindow.trimEnd !== null && v.currentTime > videoWindow.trimEnd + 0.05)
+    ) {
+      v.currentTime = videoWindow.trimStart;
+      setCurrentTime(videoWindow.trimStart);
+    }
+  }, [hasVideo, videoWindow?.trimStart, videoWindow?.trimEnd, videoRef]);
 
   const clientToLogical = (clientX: number, clientY: number) => {
     const rect = artboardRef.current?.getBoundingClientRect();
@@ -710,16 +731,39 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 src={doc.background.mediaUrl}
                 playsInline
                 loop
-                muted={isMuted}
+                muted={effectiveMuted}
                 crossOrigin="anonymous"
                 onLoadedMetadata={(e) => {
                   const vid = e.currentTarget;
-                  setDuration(vid.duration || 0);
+                  const metaDuration = vid.duration || 0;
+                  setDuration(metaDuration);
+                  onBackgroundVideoDuration?.(metaDuration);
+                  const initialWindow = resolveVideoExportWindow(
+                    doc.background,
+                    metaDuration > 0 ? metaDuration : null,
+                  );
+                  if (initialWindow.trimStart > 0 && vid.currentTime < initialWindow.trimStart) {
+                    vid.currentTime = initialWindow.trimStart;
+                    setCurrentTime(initialWindow.trimStart);
+                  }
                   reportVideoSize(vid);
                 }}
                 onResize={(e) => reportVideoSize(e.currentTarget)}
                 onTimeUpdate={(e) => {
-                  setCurrentTime(e.currentTarget.currentTime);
+                  const vid = e.currentTarget;
+                  if (videoWindow) {
+                    if (videoWindow.trimEnd !== null && vid.currentTime >= videoWindow.trimEnd) {
+                      vid.currentTime = videoWindow.trimStart;
+                      setCurrentTime(videoWindow.trimStart);
+                      return;
+                    }
+                    if (videoWindow.trimStart > 0 && vid.currentTime < videoWindow.trimStart - 0.05 && !vid.paused) {
+                      vid.currentTime = videoWindow.trimStart;
+                      setCurrentTime(videoWindow.trimStart);
+                      return;
+                    }
+                  }
+                  setCurrentTime(vid.currentTime);
                 }}
                 onPlay={() => setIsPlaying(true)}
                 onPause={() => setIsPlaying(false)}
@@ -1045,16 +1089,34 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
           </button>
 
-          <input
-            type="range"
-            min={0}
-            max={duration || 1}
-            step={0.05}
-            value={Math.min(currentTime, duration || 1)}
-            onChange={(e) => handleScrub(Number(e.target.value))}
-            aria-label="Linha do tempo do vídeo"
-            className="studio-slider flex-1"
-          />
+          <div className="relative flex flex-1 items-center">
+            {videoWindow?.hasTrim && duration > 0 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute h-1 rounded-full bg-[#F4F4F5]/35"
+                style={{
+                  left: `${Math.max(0, Math.min(100, (videoWindow.trimStart / duration) * 100))}%`,
+                  width: `${Math.max(
+                    2,
+                    Math.min(
+                      100,
+                      (((videoWindow.trimEnd ?? duration) - videoWindow.trimStart) / duration) * 100,
+                    ),
+                  )}%`,
+                }}
+              />
+            )}
+            <input
+              type="range"
+              min={0}
+              max={duration || 1}
+              step={0.05}
+              value={Math.min(currentTime, duration || 1)}
+              onChange={(e) => handleScrub(Number(e.target.value))}
+              aria-label="Linha do tempo do vídeo"
+              className="studio-slider relative w-full"
+            />
+          </div>
 
           <span className="font-ui-mono text-[11px] text-[#A1A1AA] shrink-0">
             {formatTime(currentTime)} / {formatTime(duration)}
@@ -1062,11 +1124,25 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
           <button
             type="button"
+            disabled={Boolean(doc.background.videoMuted)}
             onClick={toggleMute}
-            aria-label={isMuted ? 'Ativar som' : 'Silenciar vídeo'}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#D4D4D8] hover:bg-[#27272A] hover:text-white transition-colors cursor-pointer"
+            title={
+              doc.background.videoMuted
+                ? 'Áudio silenciado na exportação (ajustado no inspetor)'
+                : isMuted
+                  ? 'Ativar som da prévia'
+                  : 'Silenciar prévia'
+            }
+            aria-label={
+              doc.background.videoMuted
+                ? 'Áudio silenciado na exportação'
+                : isMuted
+                  ? 'Ativar som'
+                  : 'Silenciar vídeo'
+            }
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#D4D4D8] hover:bg-[#27272A] hover:text-white disabled:opacity-45 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-not-allowed"
           >
-            {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+            {effectiveMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
           </button>
         </div>
       )}

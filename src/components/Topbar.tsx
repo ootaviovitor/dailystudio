@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Download,
   Film,
+  FolderArchive,
   FolderOpen,
   Image as ImageIcon,
   LogOut,
@@ -32,9 +33,13 @@ interface TopbarProps {
   showSafeArea: boolean;
   onToggleSafeArea: () => void;
   hasVideoBackground: boolean;
+  screenCount: number;
+  hasAnyVideoScreen: boolean;
   isExporting: boolean;
   onExportPng: () => void;
   onExportVideo: () => void;
+  onExportBatchAuto: () => void;
+  onExportBatchPng: () => void;
   profile: AccountProfile;
   onSignOut: () => Promise<void>;
   signingOut: boolean;
@@ -65,9 +70,13 @@ export const Topbar: React.FC<TopbarProps> = ({
   showSafeArea,
   onToggleSafeArea,
   hasVideoBackground,
+  screenCount,
+  hasAnyVideoScreen,
   isExporting,
   onExportPng,
   onExportVideo,
+  onExportBatchAuto,
+  onExportBatchPng,
   profile,
   onSignOut,
   signingOut,
@@ -386,6 +395,61 @@ export const Topbar: React.FC<TopbarProps> = ({
                   </div>
                 </div>
               </button>
+
+              {screenCount > 1 && (
+                <>
+                  <div className="my-1.5 h-px bg-[#27272A]" />
+                  <div className="px-2.5 pt-1 pb-1 text-[10px] font-medium uppercase tracking-wider text-[#71717A]">
+                    Projeto completo ({screenCount} telas)
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      onExportBatchAuto();
+                    }}
+                    className="w-full flex items-start gap-3 rounded-lg p-2.5 text-left hover:bg-[#242429] transition-colors cursor-pointer"
+                  >
+                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#27272A] text-[#F4F4F5]">
+                      <FolderArchive size={14} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#F4F4F5]">
+                        Exportar Projeto (.zip)
+                      </div>
+                      <div className="text-[11px] text-[#8E8E93] mt-0.5">
+                        {hasAnyVideoScreen
+                          ? 'Vídeos em MP4 e imagens em PNG'
+                          : `${screenCount} telas em PNG · ${dimensionsLabel} px`}
+                      </div>
+                    </div>
+                  </button>
+
+                  {hasAnyVideoScreen && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExportMenuOpen(false);
+                        onExportBatchPng();
+                      }}
+                      className="w-full flex items-start gap-3 rounded-lg p-2.5 text-left hover:bg-[#242429] transition-colors cursor-pointer"
+                    >
+                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#27272A] text-[#F4F4F5]">
+                        <ImageIcon size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#F4F4F5]">
+                          Exportar Todas em PNG (.zip)
+                        </div>
+                        <div className="text-[11px] text-[#8E8E93] mt-0.5">
+                          Imagens estáticas · {dimensionsLabel} px
+                        </div>
+                      </div>
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           )}
         </div>

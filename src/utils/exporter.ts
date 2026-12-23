@@ -8,25 +8,40 @@ import {
   type FrostedRegion,
 } from './frostedBackdrop.ts';
 import {
+  computeBatchWeightedProgress,
   createThrottledProgress,
   estimateFallbackProgress,
+  exportFileBase,
+  formatBatchZipBase,
   getDefaultVideoExportLabel,
   getPreferredVideoMime,
   getVideoTargetBitrate,
   hasWebCodecsSupport,
   resolveTargetVideoFrameRate,
+  resolveVideoExportWindow,
   selectSupportedVideoFormats,
+  type VideoExportWindow,
   type VideoMimeCandidate,
 } from './videoExportHelpers.ts';
 
-export { getDefaultVideoExportLabel, getPreferredVideoMime };
+export {
+  computeBatchWeightedProgress,
+  exportFileBase,
+  formatBatchZipBase,
+  getDefaultVideoExportLabel,
+  getPreferredVideoMime,
+};
 
-export function exportFileBase(project: string, screen: string, index: number) {
-  const slug = (value: string, fallback: string) => value.normalize('NFD')
-    .replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')
-    .slice(0, 64).replace(/^-+|-+$/g, '') || fallback;
-  const position = String(index + 1).padStart(2, '0');
-  return `${slug(project, 'projeto')}-${position}-${slug(screen, 'tela')}`;
+export interface RenderedExportArtifact {
+  blob: Blob;
+  extension: 'png' | 'mp4' | 'webm';
+  formatLabel: string;
+}
+
+export function triggerBlobDownload(blob: Blob, filenameWithExtension: string, revokeDelayMs = 15_000) {
+  const url = URL.createObjectURL(blob);
+  triggerDownload(url, filenameWithExtension);
+  window.setTimeout(() => URL.revokeObjectURL(url), revokeDelayMs);
 }
 
 function triggerDownload(url: string, filename: string) {
@@ -423,22 +438,104 @@ export interface PngExportOptions {
   formatId: ProjectFormatId;
   videoEl?: HTMLVideoElement | null;
   imageEl?: HTMLImageElement | null;
+  videoBlob?: Blob | null;
+  loadVideoBlob?: () => Promise<Blob | null>;
   signal?: AbortSignal;
 }
 
-export async function exportStageAsPng({
+async function withOffscreenVideoFrame<T>(
+  background: BackgroundConfig,
+  videoBlob: Blob | null | undefined,
+  loadVideoBlob: (() => Promise<Blob | null>) | undefined,
+  signal: AbortSignal | undefined,
+  onReady: (video: HTMLVideoElement) => Promise<T>,
+): Promise<T | null> {
+  const resolvedBlob = await resolveVideoBlobSource({
+    videoBlob,
+    loadVideoBlob,
+    background,
+    signal,
+  });
+  const tempUrl = resolvedBlob ? URL.createObjectURL(resolvedBlob) : null;
+  const sourceUrl = tempUrl || background.mediaUrl || '';
+  if (!sourceUrl) return null;
+
+  const offscreenVideo = document.createElement('video');
+  offscreenVideo.playsInline = true;
+  offscreenVideo.preload = 'auto';
+  offscreenVideo.crossOrigin = 'anonymous';
+  offscreenVideo.muted = true;
+  offscreenVideo.setAttribute('aria-hidden', 'true');
+  Object.assign(offscreenVideo.style, {
+    position: 'fixed',
+    left: '0',
+    top: '0',
+    width: '2px',
+    height: '2px',
+    opacity: '0.001',
+    pointerEvents: 'none',
+    zIndex: '-1',
+  });
+  document.body.appendChild(offscreenVideo);
+
+  try {
+    offscreenVideo.src = sourceUrl;
+    offscreenVideo.load();
+    await waitForVideoFrame(offscreenVideo, signal);
+    const { trimStart } = resolveVideoExportWindow(
+      background,
+      Number.isFinite(offscreenVideo.duration) ? offscreenVideo.duration : null,
+    );
+    if (trimStart > 0) {
+      await seekVideoToTime(offscreenVideo, trimStart, signal);
+      await waitForVideoFrame(offscreenVideo, signal);
+    }
+    return await onReady(offscreenVideo);
+  } finally {
+    offscreenVideo.pause();
+    offscreenVideo.removeAttribute('src');
+    offscreenVideo.load();
+    offscreenVideo.remove();
+    if (tempUrl) URL.revokeObjectURL(tempUrl);
+  }
+}
+
+export async function renderStageAsPngBlob({
   artboardEl,
   background,
-  filename,
   formatId,
   videoEl,
   imageEl,
+  videoBlob,
+  loadVideoBlob,
   signal,
-}: PngExportOptions): Promise<void> {
+}: Omit<PngExportOptions, 'filename'>): Promise<RenderedExportArtifact> {
   const { width, height } = getExportSize(formatId);
   await waitForStagePaint(signal);
 
-  if (background.type === 'image' || (background.type === 'video' && videoEl)) {
+  if (background.type === 'image' || background.type === 'video') {
+    if (background.type === 'video' && !videoEl) {
+      const captured = await withOffscreenVideoFrame(
+        background,
+        videoBlob,
+        loadVideoBlob,
+        signal,
+        async (offscreenVideo) => {
+          return renderStageAsPngBlob({
+            artboardEl,
+            background,
+            formatId,
+            videoEl: offscreenVideo,
+            signal,
+          });
+        },
+      );
+      if (!captured) {
+        throw new Error('Não foi possível carregar um quadro do vídeo desta tela.');
+      }
+      return captured;
+    }
+
     let media: CanvasImageSource | null = null;
     let mediaSize: MediaSize = { width, height };
 
@@ -476,21 +573,33 @@ export async function exportStageAsPng({
     }
     const backdropCtx = backdropCanvas?.getContext('2d') ?? null;
 
-    renderCompositedFrame(
-      ctx,
-      media ? (left, top, drawW, drawH) => ctx.drawImage(media, left, top, drawW, drawH) : null,
-      mediaSize,
-      background,
-      formatId,
-      backdropCanvas,
-      backdropCtx,
-      frostedRegions,
-      overlayCanvas,
-    );
+    try {
+      renderCompositedFrame(
+        ctx,
+        media ? (left, top, drawW, drawH) => ctx.drawImage(media, left, top, drawW, drawH) : null,
+        mediaSize,
+        background,
+        formatId,
+        backdropCanvas,
+        backdropCtx,
+        frostedRegions,
+        overlayCanvas,
+      );
 
-    signal?.throwIfAborted();
-    await downloadCanvasAsPng(canvas, filename);
-    return;
+      signal?.throwIfAborted();
+      const blob = await canvasToBlob(canvas);
+      signal?.throwIfAborted();
+      return { blob, extension: 'png', formatLabel: 'PNG' };
+    } finally {
+      overlayCanvas.width = 0;
+      overlayCanvas.height = 0;
+      canvas.width = 0;
+      canvas.height = 0;
+      if (backdropCanvas) {
+        backdropCanvas.width = 0;
+        backdropCanvas.height = 0;
+      }
+    }
   }
 
   const fontCss = await getEmbeddedFontCss(artboardEl);
@@ -508,8 +617,24 @@ export async function exportStageAsPng({
     },
   });
 
-  signal?.throwIfAborted();
-  await downloadCanvasAsPng(canvas, filename);
+  try {
+    signal?.throwIfAborted();
+    const blob = await canvasToBlob(canvas);
+    signal?.throwIfAborted();
+    return { blob, extension: 'png', formatLabel: 'PNG' };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+export async function exportStageAsPng({
+  filename,
+  ...options
+}: PngExportOptions): Promise<void> {
+  const { blob } = await renderStageAsPngBlob(options);
+  options.signal?.throwIfAborted();
+  triggerBlobDownload(blob, `${filename}.png`, 5000);
 }
 
 export interface VideoExportOptions {
@@ -540,7 +665,12 @@ class MediabunnyFallbackError extends Error {
 }
 
 async function resolveVideoBlobSource(
-  options: Pick<VideoExportOptions, 'videoBlob' | 'loadVideoBlob' | 'background' | 'signal'>,
+  options: {
+    videoBlob?: Blob | null;
+    loadVideoBlob?: () => Promise<Blob | null>;
+    background: BackgroundConfig;
+    signal?: AbortSignal;
+  },
 ): Promise<Blob | null> {
   if (options.videoBlob && options.videoBlob.size > 0) {
     return options.videoBlob;
@@ -548,10 +678,10 @@ async function resolveVideoBlobSource(
   if (options.loadVideoBlob) {
     try {
       const loaded = await options.loadVideoBlob();
-      options.signal.throwIfAborted();
+      options.signal?.throwIfAborted();
       if (loaded && loaded.size > 0) return loaded;
     } catch (error) {
-      if (options.signal.aborted) throw error;
+      if (options.signal?.aborted) throw error;
     }
   }
   if (options.background.mediaUrl) {
@@ -559,11 +689,11 @@ async function resolveVideoBlobSource(
       const response = await fetch(options.background.mediaUrl, { signal: options.signal });
       if (response.ok) {
         const fetched = await response.blob();
-        options.signal.throwIfAborted();
+        options.signal?.throwIfAborted();
         if (fetched.size > 0) return fetched;
       }
     } catch (error) {
-      if (options.signal.aborted) throw error;
+      if (options.signal?.aborted) throw error;
     }
   }
   return null;
@@ -665,19 +795,32 @@ async function exportVideoWithMediabunny(
       .catch(() => null);
     const targetFrameRate = resolveTargetVideoFrameRate(frameRateMetrics);
 
+    const exportWindow = resolveVideoExportWindow(background, probeMeta.duration);
+
     let audioOptions: import('mediabunny').ConversionAudioOptions | undefined;
     if (primaryAudio) {
-      const audioCodec = await primaryAudio.getCodec();
-      if (audioCodec === 'aac') {
-        audioOptions = { codec: 'aac' };
-      } else if (await mediabunny.canEncodeAudio('aac')) {
-        audioOptions = { codec: 'aac' };
-      } else if (await mediabunny.canEncodeAudio('opus')) {
-        audioOptions = { codec: 'opus' };
+      if (exportWindow.discardAudio) {
+        audioOptions = { discard: true };
       } else {
-        throw new MediabunnyFallbackError('Encoder de áudio indisponível no WebCodecs.');
+        const audioCodec = await primaryAudio.getCodec();
+        if (audioCodec === 'aac') {
+          audioOptions = { codec: 'aac' };
+        } else if (await mediabunny.canEncodeAudio('aac')) {
+          audioOptions = { codec: 'aac' };
+        } else if (await mediabunny.canEncodeAudio('opus')) {
+          audioOptions = { codec: 'opus' };
+        } else {
+          throw new MediabunnyFallbackError('Encoder de áudio indisponível no WebCodecs.');
+        }
       }
     }
+
+    const trimOptions: { start?: number; end?: number } | undefined = exportWindow.hasTrim
+      ? {
+          ...(exportWindow.trimStart > 0 ? { start: exportWindow.trimStart } : {}),
+          ...(exportWindow.trimEnd !== null ? { end: exportWindow.trimEnd } : {}),
+        }
+      : undefined;
 
     if (signal.aborted) return null;
 
@@ -708,6 +851,7 @@ async function exportVideoWithMediabunny(
       output,
       tracks: 'primary',
       showWarnings: false,
+      ...(trimOptions ? { trim: trimOptions } : {}),
       video: {
         codec: 'avc',
         quality: videoQuality,
@@ -758,7 +902,7 @@ async function exportVideoWithMediabunny(
       throw new MediabunnyFallbackError('A conversão WebCodecs descartou uma faixa essencial.');
     }
 
-    const totalDuration = probeMeta.duration;
+    const totalDuration = exportWindow.clipDuration ?? probeMeta.duration;
     const durationLabel = totalDuration !== null ? totalDuration.toFixed(1) : null;
     conversion.onProgress = (ratio, processedTime) => {
       if (signal.aborted) return;
@@ -814,9 +958,9 @@ type VendorVideoElement = HTMLVideoElement & {
 async function seekVideoToTime(
   video: HTMLVideoElement,
   targetTime: number,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<void> {
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
   if (Math.abs(video.currentTime - targetTime) <= 0.02 && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
     return;
   }
@@ -830,7 +974,7 @@ async function seekVideoToTime(
       video.removeEventListener('seeked', onReady);
       video.removeEventListener('canplay', onReady);
       video.removeEventListener('loadeddata', onReady);
-      signal.removeEventListener('abort', finish);
+      signal?.removeEventListener('abort', finish);
       resolve();
     }
     function onReady() {
@@ -841,14 +985,14 @@ async function seekVideoToTime(
     video.addEventListener('seeked', onReady);
     video.addEventListener('canplay', onReady);
     video.addEventListener('loadeddata', onReady);
-    signal.addEventListener('abort', finish, { once: true });
+    signal?.addEventListener('abort', finish, { once: true });
     try {
       video.currentTime = targetTime;
     } catch {
       finish();
     }
   });
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
 }
 
 async function resolveVideoDurationForFallback(
@@ -985,8 +1129,10 @@ async function exportVideoWithMediaRecorder(
       probeMeta.duration,
       signal,
     );
+    const exportWindow = resolveVideoExportWindow(background, resolvedDuration);
 
-    const shouldCaptureAudio = detectFallbackAudioPresence(offscreenVideo, probeMeta);
+    const shouldCaptureAudio =
+      !exportWindow.discardAudio && detectFallbackAudioPresence(offscreenVideo, probeMeta);
     if (shouldCaptureAudio) {
       offscreenVideo.muted = false;
       try {
@@ -1045,7 +1191,7 @@ async function exportVideoWithMediaRecorder(
           offscreenVideo,
           audioTracks,
           drawFrame,
-          resolvedDuration,
+          exportWindow,
           signal,
           reportProgress,
           format,
@@ -1096,14 +1242,14 @@ async function recordVideoAttempt(
   video: VendorVideoElement,
   audioTracks: readonly MediaStreamTrack[],
   drawFrame: () => void,
-  resolvedDuration: number | null,
+  exportWindow: VideoExportWindow,
   signal: AbortSignal,
   reportProgress: ThrottledProgress,
   format: VideoMimeCandidate,
   dimensionsLabel: string,
 ): Promise<Blob | null> {
   video.pause();
-  await seekVideoToTime(video, 0, signal);
+  await seekVideoToTime(video, exportWindow.trimStart, signal);
   await waitForVideoFrame(video, signal);
   if (signal.aborted) return null;
 
@@ -1132,10 +1278,14 @@ async function recordVideoAttempt(
     let frame = 0;
     let endFlushTimer = 0;
 
+    const hasReachedTrimEnd = () =>
+      exportWindow.trimEnd !== null && video.currentTime >= exportWindow.trimEnd - 0.015;
+
     const cleanup = () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(endFlushTimer);
       video.removeEventListener('ended', handleEnded);
+      video.removeEventListener('timeupdate', handleTimeUpdate);
       signal.removeEventListener('abort', handleAbort);
       for (const track of videoStreamTracks) track.stop();
     };
@@ -1146,10 +1296,16 @@ async function recordVideoAttempt(
     };
     const handleEnded = () => {
       if (finished || endFlushTimer) return;
+      video.pause();
       drawFrame();
       canvasTrack.requestFrame?.();
       reportProgress(98, 'Finalizando arquivo…', format.label, true);
-      endFlushTimer = window.setTimeout(finish, 60);
+      endFlushTimer = window.setTimeout(finish, exportWindow.trimEnd !== null ? 25 : 60);
+    };
+    const handleTimeUpdate = () => {
+      if (!finished && !signal.aborted && hasReachedTrimEnd()) {
+        handleEnded();
+      }
     };
     const handleAbort = () => {
       finish();
@@ -1159,12 +1315,13 @@ async function recordVideoAttempt(
     const render = () => {
       if (finished || signal.aborted) return;
       drawFrame();
-      const percent = estimateFallbackProgress(video.currentTime, resolvedDuration);
-      const text = resolvedDuration !== null
-        ? `Renderizando ${video.currentTime.toFixed(1)}s / ${resolvedDuration.toFixed(1)}s`
-        : `Renderizando ${video.currentTime.toFixed(1)}s…`;
+      const elapsed = Math.max(0, video.currentTime - exportWindow.trimStart);
+      const percent = estimateFallbackProgress(elapsed, exportWindow.clipDuration);
+      const text = exportWindow.clipDuration !== null
+        ? `Renderizando ${Math.min(elapsed, exportWindow.clipDuration).toFixed(1)}s / ${exportWindow.clipDuration.toFixed(1)}s`
+        : `Renderizando ${elapsed.toFixed(1)}s…`;
       reportProgress(percent, text, format.label);
-      if (video.ended) {
+      if (video.ended || hasReachedTrimEnd()) {
         handleEnded();
       } else {
         frame = requestAnimationFrame(render);
@@ -1186,6 +1343,7 @@ async function recordVideoAttempt(
     };
 
     video.addEventListener('ended', handleEnded);
+    video.addEventListener('timeupdate', handleTimeUpdate);
     signal.addEventListener('abort', handleAbort);
 
     void video.play().then(() => {
@@ -1201,7 +1359,7 @@ async function recordVideoAttempt(
         return;
       }
       canvasTrack.requestFrame?.();
-      if (video.ended) {
+      if (video.ended || hasReachedTrimEnd()) {
         handleEnded();
       } else {
         frame = requestAnimationFrame(render);
@@ -1214,25 +1372,25 @@ async function recordVideoAttempt(
   });
 }
 
-export async function exportStageAsVideo({
+export async function renderStageAsVideoBlob({
   artboardEl,
   videoEl,
   videoBlob,
   loadVideoBlob,
   background,
-  filename,
   formatId,
   signal,
   onProgress,
-}: VideoExportOptions): Promise<void> {
-  if (signal.aborted) return;
+}: Omit<VideoExportOptions, 'filename'>): Promise<RenderedExportArtifact | null> {
+  if (signal.aborted) return null;
 
   const dimensionsLabel = getFormatDimensionsLabel(formatId);
   const reportProgress = createThrottledProgress(onProgress, 150);
+  const fallbackLabel = getPreferredVideoMime(!background.videoMuted).label;
   reportProgress(
     4,
     `Preparando camada visual em ${dimensionsLabel}…`,
-    getDefaultVideoExportLabel(),
+    hasWebCodecsSupport() ? getDefaultVideoExportLabel() : fallbackLabel,
     true,
   );
 
@@ -1240,7 +1398,7 @@ export async function exportStageAsVideo({
   const { overlayCanvas, frostedRegions } = await captureOverlayAndBackdrops(artboardEl, formatId);
 
   try {
-    if (signal.aborted) return;
+    if (signal.aborted) return null;
 
     reportProgress(7, 'Carregando vídeo original…', undefined, true);
     const resolvedBlob = await resolveVideoBlobSource({
@@ -1249,7 +1407,7 @@ export async function exportStageAsVideo({
       background,
       signal,
     });
-    if (signal.aborted) return;
+    if (signal.aborted) return null;
 
     const probeMeta: VideoProbeMeta = {
       checked: false,
@@ -1269,26 +1427,28 @@ export async function exportStageAsVideo({
           reportProgress,
           probeMeta,
         );
-        if (signal.aborted) return;
+        if (signal.aborted) return null;
         if (mp4Blob && mp4Blob.size > 128) {
-          const url = URL.createObjectURL(mp4Blob);
-          reportProgress(100, 'Download concluído!', 'MP4', true);
-          triggerDownload(url, `${filename}.mp4`);
-          window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-          return;
+          return { blob: mp4Blob, extension: 'mp4', formatLabel: 'MP4' };
         }
       } catch (error) {
-        if (signal.aborted) return;
+        if (signal.aborted) return null;
         console.warn('WebCodecs/Mediabunny indisponível para este vídeo, acionando fallback:', error);
       }
     }
 
-    if (signal.aborted) return;
+    if (signal.aborted) return null;
     if (resolvedBlob && !probeMeta.checked) {
       await probeVideoBlobMeta(resolvedBlob, probeMeta);
-      if (signal.aborted) return;
+      if (signal.aborted) return null;
     }
-    reportProgress(8, 'Alternando para modo de compatibilidade…', getPreferredVideoMime(probeMeta.hasAudio).label, true);
+    const resolvedFallbackAudio = !background.videoMuted && probeMeta.hasAudio;
+    reportProgress(
+      8,
+      'Alternando para modo de compatibilidade…',
+      getPreferredVideoMime(resolvedFallbackAudio).label,
+      true,
+    );
 
     const fallback = await exportVideoWithMediaRecorder(
       resolvedBlob,
@@ -1301,15 +1461,32 @@ export async function exportStageAsVideo({
       reportProgress,
       probeMeta,
     );
-    if (signal.aborted || !fallback) return;
+    if (signal.aborted || !fallback) return null;
 
-    const url = URL.createObjectURL(fallback.blob);
-    reportProgress(100, 'Download concluído!', fallback.format.label, true);
     const extension = fallback.blob.type.startsWith('video/mp4') ? 'mp4' : fallback.format.extension;
-    triggerDownload(url, `${filename}.${extension}`);
-    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    return {
+      blob: fallback.blob,
+      extension,
+      formatLabel: fallback.format.label,
+    };
   } finally {
     overlayCanvas.width = 0;
     overlayCanvas.height = 0;
   }
+}
+
+export async function exportStageAsVideo({
+  filename,
+  onProgress,
+  signal,
+  ...options
+}: VideoExportOptions): Promise<void> {
+  const artifact = await renderStageAsVideoBlob({
+    ...options,
+    signal,
+    onProgress,
+  });
+  if (signal.aborted || !artifact) return;
+  onProgress(100, 'Download concluído!', artifact.formatLabel);
+  triggerBlobDownload(artifact.blob, `${filename}.${artifact.extension}`, 30_000);
 }

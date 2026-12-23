@@ -49,6 +49,9 @@ export interface BackgroundConfig {
   offsetY: number; // Percentage of canvas height
   overlayOpacity: number; // 0 to 0.85
   overlayColor: string;
+  videoMuted?: boolean;
+  videoTrimStart?: number;
+  videoTrimEnd?: number;
 }
 
 export interface BaseLayer {
@@ -198,9 +201,14 @@ export interface FavoriteLayer {
 
 export interface ExportProgressState {
   active: boolean;
-  mode: 'png' | 'video';
+  mode: 'png' | 'video' | 'batch';
   progress: number; // 0 - 100
   statusText: string;
   formatLabel: string;
   error: string | null;
+  batchProgress?: {
+    current: number;
+    total: number;
+    screenName: string;
+  } | null;
 }

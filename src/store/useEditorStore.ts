@@ -289,11 +289,13 @@ export function useEditorStore(
             && JSON.stringify(montageContent({ background: screen.background, layers: [] }).background)
               !== JSON.stringify(montageContent({ background: expected, layers: [] }).background)) return screen;
           const replacesLocalMedia = patch.mediaUrl || patch.type === 'solid' || patch.type === 'gradient';
+          const clearsVideoState = replacesLocalMedia || patch.type === 'image';
           return {
             ...screen,
             background: {
               ...screen.background,
               ...(replacesLocalMedia ? { localMediaId: undefined, imageSizing: undefined } : {}),
+              ...(clearsVideoState ? { videoMuted: undefined, videoTrimStart: undefined, videoTrimEnd: undefined } : {}),
               ...patch,
             },
           };

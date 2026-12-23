@@ -24,6 +24,7 @@ import {
   MapPin,
   Minus,
   Plus,
+  RotateCcw,
   Star,
   Target,
   Trash2,
@@ -77,8 +78,20 @@ import {
   MIN_WIDGET_SCALE,
 } from '../utils/layerGeometry';
 import type { Alignment } from '../utils/layerAlignment';
+import {
+  MIN_VIDEO_TRIM_SPAN,
+  normalizeVideoTrimEndInput,
+  normalizeVideoTrimStartInput,
+  resolveVideoExportWindow,
+} from '../utils/videoExportHelpers';
 import { SegmentedControl } from './SegmentedControl';
 import { BackgroundFramingControls, type BackgroundFramingActions } from './BackgroundFramingControls';
+
+export interface VideoTrimContext {
+  duration?: number;
+  getCurrentTime: () => number;
+  seekTo: (time: number) => void;
+}
 
 interface InspectorProps {
   doc: ScreenContent;
@@ -91,6 +104,7 @@ interface InspectorProps {
   onSelectLayer: (id: string | null, extend?: boolean) => void;
   onUpdateBackground: (patch: Partial<BackgroundConfig>, recordHistory?: boolean) => void;
   framing?: BackgroundFramingActions & { mediaKey: string; background: BackgroundConfig };
+  videoTrimContext?: VideoTrimContext;
   onUpdateLayer: (id: string, patch: Partial<Layer>, recordHistory?: boolean) => void;
   onRecordSnapshot: (snapshot: ScreenContent) => void;
   onMoveLayerOrder: (id: string, dir: 'up' | 'down' | 'front' | 'back') => void;
@@ -141,6 +155,7 @@ export const Inspector: React.FC<InspectorProps> = ({
   onSelectLayer,
   onUpdateBackground,
   framing,
+  videoTrimContext,
   onUpdateLayer,
   onRecordSnapshot,
   onMoveLayerOrder,
@@ -377,6 +392,15 @@ export const Inspector: React.FC<InspectorProps> = ({
         {!selectedLayer && !isMultiSelection && (
           <>
             {framing && <BackgroundFramingControls key={framing.mediaKey} {...framing} />}
+
+            {doc.background.type === 'video' && (
+              <BackgroundVideoControls
+                key={framing?.mediaKey ?? doc.background.localMediaId ?? doc.background.mediaUrl ?? 'video'}
+                background={doc.background}
+                videoTrimContext={videoTrimContext}
+                onUpdateBackground={onUpdateBackground}
+              />
+            )}
 
             {/* Overlay / Scrim */}
             <div className="space-y-3.5">
@@ -1540,5 +1564,199 @@ function FocusDaysInspectorFields({
         </div>
       </div>
     </div>
+  );
+}
+
+function roundTenths(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function parseSecondsInput(raw: string): number | null {
+  const normalized = raw.trim().replace(',', '.');
+  if (!normalized) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function BackgroundVideoControls({
+  background,
+  videoTrimContext,
+  onUpdateBackground,
+}: {
+  background: BackgroundConfig;
+  videoTrimContext?: VideoTrimContext;
+  onUpdateBackground: (patch: Partial<BackgroundConfig>, recordHistory?: boolean) => void;
+}) {
+  const startId = useId();
+  const endId = useId();
+  const validDuration =
+    videoTrimContext?.duration !== undefined
+    && Number.isFinite(videoTrimContext.duration)
+    && videoTrimContext.duration > 0
+      ? videoTrimContext.duration
+      : null;
+
+  const exportWindow = resolveVideoExportWindow(background, validDuration);
+  const resolvedEnd = exportWindow.trimEnd ?? validDuration;
+  const hasOverrides = Boolean(background.videoMuted || exportWindow.hasTrim);
+
+  const [startDraft, setStartDraft] = useState(exportWindow.trimStart.toFixed(1));
+  const [endDraft, setEndDraft] = useState(resolvedEnd !== null ? resolvedEnd.toFixed(1) : '');
+
+  useEffect(() => {
+    setStartDraft(exportWindow.trimStart.toFixed(1));
+  }, [exportWindow.trimStart]);
+
+  useEffect(() => {
+    setEndDraft(resolvedEnd !== null ? resolvedEnd.toFixed(1) : '');
+  }, [resolvedEnd]);
+
+  const commitStart = (candidate: number | null) => {
+    const nextValue = normalizeVideoTrimStartInput(candidate, resolvedEnd, validDuration);
+    if (nextValue === null) {
+      setStartDraft(exportWindow.trimStart.toFixed(1));
+      return;
+    }
+    setStartDraft((nextValue ?? 0).toFixed(1));
+    onUpdateBackground({ videoTrimStart: nextValue }, true);
+    videoTrimContext?.seekTo(nextValue ?? 0);
+  };
+
+  const commitEnd = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setEndDraft(validDuration !== null ? validDuration.toFixed(1) : '');
+      onUpdateBackground({ videoTrimEnd: undefined }, true);
+      return;
+    }
+    const nextValue = normalizeVideoTrimEndInput(
+      parseSecondsInput(trimmed),
+      exportWindow.trimStart,
+      validDuration,
+    );
+    if (nextValue === null) {
+      setEndDraft(resolvedEnd !== null ? resolvedEnd.toFixed(1) : '');
+      return;
+    }
+    const displayValue = nextValue ?? validDuration;
+    setEndDraft(displayValue !== null ? displayValue.toFixed(1) : '');
+    onUpdateBackground({ videoTrimEnd: nextValue }, true);
+    if (videoTrimContext) {
+      videoTrimContext.seekTo(exportWindow.trimStart);
+    }
+  };
+
+  return (
+    <section aria-label="Vídeo na exportação" className="space-y-3 border-b border-[#1F1F23] pb-4">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[11px] font-medium text-[#A1A1AA]">Vídeo na exportação</h3>
+        <button
+          type="button"
+          disabled={!hasOverrides}
+          onClick={() =>
+            onUpdateBackground(
+              { videoMuted: undefined, videoTrimStart: undefined, videoTrimEnd: undefined },
+              true,
+            )
+          }
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[#E4E4E7] hover:bg-[#222226] disabled:opacity-35 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-not-allowed"
+        >
+          <RotateCcw size={11} aria-hidden="true" />
+          Resetar
+        </button>
+      </div>
+
+      <div className="space-y-1.5">
+        <span className="text-[11px] text-[#8E8E93]">Áudio do arquivo final</span>
+        <SegmentedControl
+          value={background.videoMuted ? 'mute' : 'keep'}
+          onChange={(value) =>
+            onUpdateBackground({ videoMuted: value === 'mute' ? true : undefined }, true)
+          }
+          ariaLabel="Áudio do arquivo final"
+          options={[
+            { value: 'keep', label: 'Manter' },
+            { value: 'mute', label: 'Silenciar' },
+          ]}
+        />
+        <p className="text-[10px] leading-relaxed text-[#71717A]">
+          Silenciar remove a trilha de áudio no MP4 final. O som do palco muta só a edição.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="text-[#8E8E93]">Corte temporal (s)</span>
+          <span className="font-ui-mono text-[10px] text-[#D4D4D8] tabular-nums">
+            {exportWindow.clipDuration !== null
+              ? `${exportWindow.hasTrim ? 'Trecho' : 'Total'}: ${exportWindow.clipDuration.toFixed(1)}s`
+              : 'Sem limite'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <label htmlFor={startId} className="text-[10px] text-[#8E8E93]">
+                Início
+              </label>
+              {videoTrimContext && (
+                <button
+                  type="button"
+                  title="Usar tempo atual do vídeo como início"
+                  onClick={() => commitStart(videoTrimContext.getCurrentTime())}
+                  className="text-[10px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+                >
+                  Atual
+                </button>
+              )}
+            </div>
+            <input
+              id={startId}
+              type="text"
+              inputMode="decimal"
+              value={startDraft}
+              onChange={(e) => setStartDraft(e.target.value)}
+              onBlur={() => commitStart(parseSecondsInput(startDraft))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
+              className="h-8 w-full rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 font-ui-mono text-xs text-[#F4F4F5] outline-none focus:border-[#52525B]"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <label htmlFor={endId} className="text-[10px] text-[#8E8E93]">
+                Fim
+              </label>
+              {videoTrimContext && (
+                <button
+                  type="button"
+                  title="Usar tempo atual do vídeo como fim"
+                  onClick={() => commitEnd(String(roundTenths(videoTrimContext.getCurrentTime())))}
+                  className="text-[10px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+                >
+                  Atual
+                </button>
+              )}
+            </div>
+            <input
+              id={endId}
+              type="text"
+              inputMode="decimal"
+              placeholder={validDuration !== null ? validDuration.toFixed(1) : 'Auto'}
+              value={endDraft}
+              onChange={(e) => setEndDraft(e.target.value)}
+              onBlur={() => commitEnd(endDraft)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
+              className="h-8 w-full rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 font-ui-mono text-xs text-[#F4F4F5] placeholder-[#71717A] outline-none focus:border-[#52525B]"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

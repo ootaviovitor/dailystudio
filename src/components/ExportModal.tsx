@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { AlertCircle, CheckCircle2, Film, Image as ImageIcon, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Film, FolderArchive, Image as ImageIcon, X } from 'lucide-react';
 import { ExportProgressState, ProjectFormatId } from '../types';
 import { getFormat, getFormatDimensionsLabel } from '../formats';
 
@@ -44,7 +44,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       <div className="studio-dialog w-full max-w-[420px] rounded-xl bg-[#141417] border border-[#27272A] shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#222226]">
           <div className="flex items-center gap-2.5">
-            {state.mode === 'video' ? (
+            {state.mode === 'batch' ? (
+              <FolderArchive size={16} className="text-[#E4E4E7]" />
+            ) : state.mode === 'video' ? (
               <Film size={16} className="text-[#E4E4E7]" />
             ) : (
               <ImageIcon size={16} className="text-[#E4E4E7]" />
@@ -53,9 +55,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               id="export-modal-title"
               className="text-sm font-semibold text-[#F4F4F5]"
             >
-              {state.mode === 'video'
-                ? `Exportando Vídeo (${dimensionsLabel})`
-                : 'Exportando Imagem PNG'}
+              {state.mode === 'batch'
+                ? `Exportando Projeto (${dimensionsLabel})`
+                : state.mode === 'video'
+                  ? `Exportando Vídeo (${dimensionsLabel})`
+                  : 'Exportando Imagem PNG'}
             </h2>
           </div>
 
@@ -79,6 +83,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           ) : (
             <>
+              {state.batchProgress && (
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#D4D4D8]">
+                  <span className="truncate font-medium">
+                    Tela {state.batchProgress.current} de {state.batchProgress.total} · {state.batchProgress.screenName}
+                  </span>
+                  <span className="font-ui-mono text-[#8E8E93] shrink-0">
+                    {state.batchProgress.current}/{state.batchProgress.total}
+                  </span>
+                </div>
+              )}
+
               <div className="flex items-center justify-between gap-3 text-xs">
                 <span className="text-[#A1A1AA] leading-snug" aria-live="polite">
                   {state.statusText}

@@ -16,11 +16,11 @@ import type { AccountProfile, BackgroundConfig, ExportProgressState, LayerWidth,
 import { getFormatDimensionsLabel } from './formats';
 import type { StudioDragItem } from './utils/studioDrag';
 import {
+  computeBatchWeightedProgress,
   exportFileBase,
-  exportStageAsPng,
-  exportStageAsVideo,
+  formatBatchZipBase,
   getDefaultVideoExportLabel,
-} from './utils/exporter';
+} from './utils/videoExportHelpers';
 import { measureLayerBounds, type Alignment } from './utils/layerAlignment';
 import { getBackgroundGeometry, type FramingGesture, type FramingPatch, type MediaSize } from './utils/backgroundFraming';
 
@@ -39,6 +39,7 @@ const INITIAL_EXPORT_STATE: ExportProgressState = {
   statusText: '',
   formatLabel: 'PNG',
   error: null,
+  batchProgress: null,
 };
 
 type AppProps = {
@@ -119,12 +120,24 @@ function WorkspaceEditor({
   const [attachment, setAttachment] = useState<{
     id: string; version: number; url?: string; name?: string | null; error?: string;
   }>();
-  const [exportScreen, setExportScreen] = useState<StoryScreen>();
+  const [exportStage, setExportStage] = useState<{
+    mountKey: string;
+    screen: StoryScreen;
+    background: BackgroundConfig;
+  } | null>(null);
+  const stageMountWaiterRef = useRef<{
+    mountKey: string;
+    resolve: (el: HTMLDivElement) => void;
+  } | null>(null);
   const [exportJob, setExportJob] = useState<{
     id: symbol;
     userId: string;
     formatId: ProjectFormatId;
-    mode: 'png' | 'video';
+    projectName: string;
+    activeScreenId: string;
+    mode: 'png' | 'video' | 'batch-auto' | 'batch-png';
+    screens: StoryScreen[];
+    activeScreenIndex: number;
     filename: string;
     background: BackgroundConfig;
     controller: AbortController;
@@ -133,15 +146,15 @@ function WorkspaceEditor({
   const [phoneUploadOpen, setPhoneUploadOpen] = useState(false);
   const [backgroundPreview, setBackgroundPreview] = useState<Partial<BackgroundConfig> | null>(null);
   const [backgroundMediaSize, setBackgroundMediaSize] = useState<{ key: string; size: MediaSize }>();
+  const [videoDurationMeta, setVideoDurationMeta] = useState<{ key: string; duration: number }>();
   const [movingBackground, setMovingBackground] = useState(false);
   const [framingDraft, setFramingDraft] = useState<{ key: string; patch: FramingPatch } | null>(null);
   const [exportState, setExportState] = useState(INITIAL_EXPORT_STATE);
   const activeFramingGesture = useRef<symbol | null>(null);
   const [draggingItem, setDraggingItem] = useState<StudioDragItem | null>(null);
   const latestUpload = useRef(new Map<string, symbol>());
-  const displayedScreen = exportScreen ?? store.doc;
 
-  const storedBackground = displayedScreen.background;
+  const storedBackground = store.doc.background;
   const localMediaId = storedBackground.localMediaId;
   const mediaVersion = localMediaId ? mediaVersions[localMediaId] ?? 0 : 0;
   useLayoutEffect(() => {
@@ -172,13 +185,14 @@ function WorkspaceEditor({
     : storedBackground;
   const loadingMedia = !!localMediaId && !activeAttachment;
   const missingMedia = !!localMediaId && !!activeAttachment && !activeAttachment.url;
-  const activeBackgroundPreview = !exportScreen ? backgroundPreview : null;
+  const activeBackgroundPreview = !exportJob ? backgroundPreview : null;
   const previewedBackground = activeBackgroundPreview
     ? { ...background, ...activeBackgroundPreview }
     : background;
   const mediaKey = previewedBackground.mediaUrl
-    ? `${displayedScreen.id}:${previewedBackground.type}:${previewedBackground.mediaUrl}` : '';
+    ? `${store.doc.id}:${previewedBackground.type}:${previewedBackground.mediaUrl}` : '';
   const mediaSize = mediaKey && backgroundMediaSize?.key === mediaKey ? backgroundMediaSize.size : undefined;
+  const videoDuration = mediaKey && videoDurationMeta?.key === mediaKey ? videoDurationMeta.duration : undefined;
   const hasLayerSelection = store.selectedLayerIds.length > 0;
   const isPreviewingBackground = Boolean(activeBackgroundPreview);
   const canFrame = Boolean(mediaSize) && !isPreviewingBackground && !exportState.active && !hasLayerSelection;
@@ -186,7 +200,7 @@ function WorkspaceEditor({
     ? { ...previewedBackground, ...framingDraft.patch }
     : previewedBackground;
   const geometry = mediaSize ? getBackgroundGeometry(framedBackground, mediaSize, formatId) : undefined;
-  const document = { ...displayedScreen, background: previewedBackground };
+  const document = { ...store.doc, background: previewedBackground };
   const activeMediaError = (mediaError?.screenId === store.doc.id ? mediaError.message : undefined) ?? activeAttachment?.error;
 
   const cancelFramingGesture = useCallback(() => {
@@ -285,6 +299,7 @@ function WorkspaceEditor({
           type, localMediaId: id, mediaUrl: null, mediaName: null,
           imageSizing: type === 'image' ? 'fit' : undefined,
           scale: 1, offsetX: 0, offsetY: 0, overlayOpacity: 0.25,
+          videoMuted: undefined, videoTrimStart: undefined, videoTrimEnd: undefined,
         }, true, screenId, originalBackground);
       }
       return true;
@@ -427,24 +442,218 @@ function WorkspaceEditor({
     store.setSelectedLayerId,
   ]);
 
+  useLayoutEffect(() => {
+    const waiter = stageMountWaiterRef.current;
+    const el = exportArtboardRef.current;
+    if (waiter && exportStage?.mountKey === waiter.mountKey && el) {
+      stageMountWaiterRef.current = null;
+      waiter.resolve(el);
+    }
+  }, [exportStage]);
+
+  const mountExportStageForScreen = useCallback((
+    screen: StoryScreen,
+    resolvedBackground: BackgroundConfig,
+    mountKey: string,
+    signal: AbortSignal,
+  ): Promise<HTMLDivElement> => {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      const onAbort = () => {
+        if (stageMountWaiterRef.current?.mountKey === mountKey) {
+          stageMountWaiterRef.current = null;
+        }
+        reject(signal.reason);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      stageMountWaiterRef.current = {
+        mountKey,
+        resolve: (el) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(el);
+        },
+      };
+      setExportStage({ mountKey, screen, background: resolvedBackground });
+    });
+  }, []);
+
   useEffect(() => {
     if (!exportJob) return;
-    const exportArtboard = exportArtboardRef.current;
-    const video = videoRef.current;
-    if (!exportArtboard) return;
     const {
       id,
       userId: jobUserId,
       formatId: jobFormatId,
+      projectName: jobProjectName,
+      activeScreenId,
       mode,
+      screens: jobScreens,
       filename,
       background: jobBackground,
       controller,
     } = exportJob;
+    const video = videoRef.current;
     const imageEl = artboardRef.current?.querySelector<HTMLImageElement>('[data-export-background="true"] img');
 
     void (async () => {
       try {
+        if (mode === 'batch-auto' || mode === 'batch-png') {
+          const totalScreens = jobScreens.length;
+          const missingScreens: string[] = [];
+          const cachedMedia = new Map<string, { file: Blob; name: string | null }>();
+
+          setExportState((prev) => ({
+            ...prev,
+            progress: 2,
+            statusText: 'Verificando mídias do projeto…',
+            formatLabel: 'ZIP',
+            batchProgress: null,
+          }));
+
+          for (const screen of jobScreens) {
+            controller.signal.throwIfAborted();
+            const mediaId = screen.background.localMediaId;
+            if (!mediaId || cachedMedia.has(mediaId)) continue;
+            const media = await readMedia(jobUserId, mediaId);
+            controller.signal.throwIfAborted();
+            if (!media?.file) {
+              missingScreens.push(screen.name);
+            } else {
+              cachedMedia.set(mediaId, { file: media.file, name: media.name });
+            }
+          }
+
+          if (missingScreens.length > 0) {
+            throw new Error(
+              `Reconecte a mídia local antes de exportar o projeto nas telas: ${missingScreens.join(', ')}.`,
+            );
+          }
+
+          const [{ renderStageAsPngBlob, renderStageAsVideoBlob, triggerBlobDownload }, { buildZipBlob }] =
+            await Promise.all([
+              import('./utils/exporter'),
+              import('./utils/zipArchive'),
+            ]);
+          controller.signal.throwIfAborted();
+
+          const zipEntries: Array<{ filename: string; blob: Blob }> = [];
+
+          for (let i = 0; i < totalScreens; i++) {
+            controller.signal.throwIfAborted();
+            const screen = jobScreens[i]!;
+            const isActiveScreen = screen.id === activeScreenId;
+            const mediaId = screen.background.localMediaId;
+            const storedMedia = mediaId ? cachedMedia.get(mediaId) : undefined;
+            const tempObjectUrl = storedMedia ? URL.createObjectURL(storedMedia.file) : null;
+
+            const screenBackground: BackgroundConfig = tempObjectUrl
+              ? { ...screen.background, mediaUrl: tempObjectUrl, mediaName: storedMedia?.name ?? null }
+              : screen.background;
+
+            try {
+              const stepBaseProgress = computeBatchWeightedProgress(i, totalScreens, 2);
+              setExportState((prev) => ({
+                ...prev,
+                progress: stepBaseProgress,
+                statusText: `Preparando ${screen.name}…`,
+                formatLabel: mode === 'batch-auto' && screenBackground.type === 'video' ? 'MP4' : 'PNG',
+                batchProgress: { current: i + 1, total: totalScreens, screenName: screen.name },
+              }));
+
+              const exportArtboard = await mountExportStageForScreen(
+                screen,
+                screenBackground,
+                `${screen.id}:batch:${i}`,
+                controller.signal,
+              );
+              controller.signal.throwIfAborted();
+
+              const screenBase = exportFileBase(jobProjectName, screen.name, i);
+              if (mode === 'batch-auto' && screenBackground.type === 'video') {
+                const artifact = await renderStageAsVideoBlob({
+                  artboardEl: exportArtboard,
+                  videoEl: isActiveScreen ? video : null,
+                  videoBlob: storedMedia?.file ?? null,
+                  background: screenBackground,
+                  formatId: jobFormatId,
+                  signal: controller.signal,
+                  onProgress: (screenPercent, statusText, formatLabel) => {
+                    if (controller.signal.aborted) return;
+                    setExportState((prev) => ({
+                      ...prev,
+                      progress: computeBatchWeightedProgress(i, totalScreens, screenPercent),
+                      statusText,
+                      formatLabel: formatLabel ?? prev.formatLabel,
+                      batchProgress: { current: i + 1, total: totalScreens, screenName: screen.name },
+                    }));
+                  },
+                });
+                if (controller.signal.aborted) return;
+                if (!artifact) {
+                  throw new Error(`Não foi possível renderizar o vídeo da tela "${screen.name}".`);
+                }
+                zipEntries.push({
+                  filename: `${screenBase}.${artifact.extension}`,
+                  blob: artifact.blob,
+                });
+              } else {
+                const artifact = await renderStageAsPngBlob({
+                  artboardEl: exportArtboard,
+                  background: screenBackground,
+                  formatId: jobFormatId,
+                  videoEl: null,
+                  videoBlob: storedMedia?.file ?? null,
+                  imageEl: isActiveScreen ? imageEl : null,
+                  signal: controller.signal,
+                });
+                controller.signal.throwIfAborted();
+                zipEntries.push({
+                  filename: `${screenBase}.png`,
+                  blob: artifact.blob,
+                });
+              }
+            } finally {
+              if (tempObjectUrl) URL.revokeObjectURL(tempObjectUrl);
+            }
+          }
+
+          controller.signal.throwIfAborted();
+          setExportState((prev) => ({
+            ...prev,
+            progress: 97,
+            statusText: `Empacotando ${totalScreens} telas em ZIP…`,
+            formatLabel: 'ZIP',
+            batchProgress: null,
+          }));
+
+          const zipBlob = await buildZipBlob(zipEntries, controller.signal);
+          controller.signal.throwIfAborted();
+          const zipFilename = `${formatBatchZipBase(jobProjectName)}.zip`;
+          triggerBlobDownload(zipBlob, zipFilename, 30_000);
+          setExportState((prev) => ({
+            ...prev,
+            progress: 100,
+            statusText: `${zipFilename} gerado com ${totalScreens} telas!`,
+            formatLabel: 'ZIP',
+            batchProgress: null,
+          }));
+          return;
+        }
+
+        const singleScreen = jobScreens[0]!;
+        const [{ exportStageAsPng, exportStageAsVideo }, exportArtboard] = await Promise.all([
+          import('./utils/exporter'),
+          mountExportStageForScreen(
+            singleScreen,
+            jobBackground,
+            `${singleScreen.id}:single`,
+            controller.signal,
+          ),
+        ]);
+        controller.signal.throwIfAborted();
+
         if (mode === 'video') {
           await exportStageAsVideo({
             artboardEl: exportArtboard,
@@ -489,56 +698,70 @@ function WorkspaceEditor({
         setExportState((prev) => ({
           ...prev,
           progress: 0,
+          batchProgress: null,
           error: error instanceof Error ? error.message : 'Não foi possível concluir a exportação.',
         }));
       } finally {
+        stageMountWaiterRef.current = null;
         if (exportAbortRef.current === controller) exportAbortRef.current = null;
+        setExportStage(null);
         setExportJob((current) => (current?.id === id ? null : current));
       }
     })();
-  }, [exportJob]);
+  }, [exportJob, mountExportStageForScreen]);
 
-  function handleExport(mode: 'png' | 'video') {
+  function handleExport(mode: 'png' | 'video' | 'batch-auto' | 'batch-png') {
     const artboard = artboardRef.current;
     if (!artboard || loadingMedia || exportState.active || exportAbortRef.current) return;
-    if (missingMedia) {
+    const isBatch = mode === 'batch-auto' || mode === 'batch-png';
+    if (!isBatch && missingMedia) {
       void store.setActiveTab('media');
       setExportState({ ...INITIAL_EXPORT_STATE, active: true, error: 'Selecione a mídia original ou escolha outro fundo antes de exportar.' });
       return;
     }
     if (mode === 'video' && !hasVideoBackground) return;
 
-    const filename = exportFileBase(store.project.projectName, store.doc.name,
-      store.project.screens.findIndex(({ id }) => id === store.doc.id));
+    const screenIndex = store.project.screens.findIndex(({ id }) => id === store.doc.id);
+    const filename = exportFileBase(store.project.projectName, store.doc.name, screenIndex);
     const controller = new AbortController();
     exportAbortRef.current = controller;
     exitBackgroundMove();
     store.setEditingLayerId(null);
-    setExportScreen(store.doc);
+    const jobScreens = isBatch ? [...store.project.screens] : [store.doc];
     setExportJob({
       id: Symbol(),
       userId,
       formatId,
+      projectName: store.project.projectName,
+      activeScreenId: store.doc.id,
       mode,
+      screens: jobScreens,
+      activeScreenIndex: screenIndex,
       filename,
       background,
       controller,
     });
     setExportState({
       active: true,
-      mode,
-      progress: mode === 'png' ? 35 : 4,
-      statusText: mode === 'png' ? `Carregando fontes e gerando ${dimensionsLabel}…` : 'Preparando composição de vídeo…',
-      formatLabel: mode === 'png' ? 'PNG' : getDefaultVideoExportLabel(),
+      mode: isBatch ? 'batch' : mode,
+      progress: isBatch ? 2 : mode === 'png' ? 35 : 4,
+      statusText: isBatch
+        ? `Verificando mídias de ${jobScreens.length} telas…`
+        : mode === 'png'
+          ? `Carregando fontes e gerando ${dimensionsLabel}…`
+          : 'Preparando composição de vídeo…',
+      formatLabel: isBatch ? 'ZIP' : mode === 'png' ? 'PNG' : getDefaultVideoExportLabel(),
       error: null,
+      batchProgress: null,
     });
   }
 
   const handleCloseExportModal = useCallback(() => {
     exportAbortRef.current?.abort();
     exportAbortRef.current = null;
+    stageMountWaiterRef.current = null;
     setExportJob(null);
-    setExportScreen(undefined);
+    setExportStage(null);
     setExportState(INITIAL_EXPORT_STATE);
   }, []);
 
@@ -582,9 +805,13 @@ function WorkspaceEditor({
           showSafeArea={store.showSafeArea}
           onToggleSafeArea={() => store.setShowSafeArea((v) => !v)}
           hasVideoBackground={background.type === 'video'}
+          screenCount={store.project.screens.length}
+          hasAnyVideoScreen={store.project.screens.some((screen) => screen.background.type === 'video')}
           isExporting={exportState.active || loadingMedia}
           onExportPng={() => void handleExport('png')}
           onExportVideo={() => void handleExport('video')}
+          onExportBatchAuto={() => void handleExport('batch-auto')}
+          onExportBatchPng={() => void handleExport('batch-png')}
           profile={profile}
           onSignOut={onSignOut}
           signingOut={signingOut}
@@ -666,7 +893,7 @@ function WorkspaceEditor({
             />
 
             <CanvasStage
-              key={displayedScreen.id}
+              key={store.doc.id}
               doc={{ ...document, background: framedBackground }}
               formatId={formatId}
               selectedLayerId={store.selectedLayerId}
@@ -681,6 +908,9 @@ function WorkspaceEditor({
               videoRef={videoRef}
               backgroundRect={geometry?.rect}
               onBackgroundMediaSize={reportBackgroundMediaSize}
+              onBackgroundVideoDuration={(duration) => {
+                if (mediaKey) setVideoDurationMeta({ key: mediaKey, duration });
+              }}
               onBeginBackgroundMove={canFrame && movingBackground ? beginFramingGesture : undefined}
               onEffectiveScaleChange={setEffectiveScale}
               onSelectedWidthChange={reportSelectedWidth}
@@ -696,6 +926,14 @@ function WorkspaceEditor({
           <Inspector
             doc={document}
             formatId={formatId}
+            videoTrimContext={background.type === 'video' ? {
+              duration: videoDuration,
+              getCurrentTime: () => videoRef.current?.currentTime ?? 0,
+              seekTo: (time) => {
+                const v = videoRef.current;
+                if (v) v.currentTime = time;
+              },
+            } : undefined}
             framing={canFrame && geometry ? {
               mediaKey,
               formatId,
@@ -727,9 +965,10 @@ function WorkspaceEditor({
         </div>
       </div>
 
-      {exportScreen && exportJob && (
+      {exportStage && exportJob && (
         <ExportStageHost
-          doc={{ ...exportScreen, background: exportJob.background }}
+          key={exportStage.mountKey}
+          doc={{ ...exportStage.screen, background: exportStage.background }}
           formatId={exportJob.formatId}
           artboardRef={exportArtboardRef}
         />
